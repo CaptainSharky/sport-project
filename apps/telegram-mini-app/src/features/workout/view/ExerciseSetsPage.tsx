@@ -11,6 +11,7 @@ import { PrimaryButton } from '../../../shared/ui/PrimaryButton';
 import { WorkoutShell } from '../../../shared/ui/WorkoutShell';
 import { getWorkoutExercises } from '../model/workoutData';
 import { useWorkout } from '../model/WorkoutContext';
+import { getInitialRpe } from '../model/testWorkoutData';
 
 
 type StepperProps = {
@@ -201,6 +202,8 @@ export function ExerciseSetsPage() {
     }
   }
 
+  const initialRpe = getInitialRpe(exercise.name);
+
   return (
     <WorkoutShell>
       <Box component="button" type="button" onClick={() => navigate(`/workout/${day}/active`)} sx={{ display: 'flex', alignItems: 'center', gap: 1, bgcolor: 'transparent', border: 0, color: 'text.secondary', p: 0, cursor: 'pointer', alignSelf: 'start', mb: 1.5 }}>
@@ -212,8 +215,72 @@ export function ExerciseSetsPage() {
       {!done && (
         <Box sx={{ bgcolor: '#273E30', border: '1px solid #C8F866', borderRadius: '17px', p: 1.5, mb: 1.5 }}>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}><Typography sx={{ color: 'primary.main', fontSize: 12 }}>ПОДХОД {savedCount + 1}</Typography><Typography sx={{ color: 'primary.main', fontSize: 12 }}>Текущий</Typography></Box>
-          <Typography sx={{ fontSize: 27, fontWeight: 700, textAlign: 'center', mb: 1.5 }}>{exercise.targetWeight} кг × {exercise.targetReps}</Typography>
-          <Box sx={{ borderTop: '1px solid #405746', pt: 1.5 }}><Typography sx={{ fontSize: 15, fontWeight: 600, mb: 1 }}>Фактический результат</Typography></Box>
+          {/* <Typography sx={{ fontSize: 27, fontWeight: 700, textAlign: 'center', mb: 1.5 }}>{exercise.targetWeight} кг × {exercise.targetReps}</Typography> */}
+          {/* <Box sx={{ borderTop: '1px solid #405746', pt: 1.5 }}><Typography sx={{ fontSize: 15, fontWeight: 600, mb: 1 }}>Фактический результат</Typography></Box> */}
+
+          {/* Рекомендованный вес и повторения */}
+          <Typography
+            sx={{
+              fontSize: 27,
+              fontWeight: 700,
+              textAlign: 'center',
+              mb: 1.5,
+            }}
+          >
+            {exercise.targetWeight} кг × {exercise.targetReps}
+          </Typography>
+
+          {/* RPE из первоначального тестирования */}
+          {initialRpe !== null && (
+            <Box
+              sx={{
+                bgcolor: '#314D36',
+                borderRadius: '12px',
+                p: 1.5,
+                mb: 2,
+              }}
+            >
+              <Typography
+                sx={{
+                  color: 'primary.main',
+                  fontSize: 13,
+                  fontWeight: 600,
+                }}
+              >
+                RPE первоначального тестирования: {initialRpe}
+              </Typography>
+
+              <Typography
+                sx={{
+                  color: 'text.secondary',
+                  fontSize: 12,
+                  mt: 0.5,
+                }}
+              >
+                Исходная оценка нагрузки для этого упражнения.
+              </Typography>
+            </Box>
+          )}
+
+          {/* Фактический результат */}
+          <Box
+            sx={{
+              borderTop: '1px solid #405746',
+              pt: 1.5,
+            }}
+          >
+            <Typography
+              sx={{
+                fontSize: 15,
+                fontWeight: 600,
+                mb: 1,
+              }}
+            >
+              Фактический результат
+            </Typography>
+          </Box>
+
+
           <Box sx={{ display: 'flex', gap: 1, mb: 1.5 }}>
             <Stepper title="Вес, кг" value={weight} setValue={setWeight} step={2.5} min={0} max={500} />
             <Stepper title="Повторения" value={reps} setValue={setReps} step={1} min={1} max={100} />

@@ -31,6 +31,7 @@ type WorkoutState = {
 
   start: (day: number) => void;
   finish: () => void;
+  finishTestWorkout: () => void;
 
   saveSet: (id: number, set: SavedSet) => void;
   clearRest: () => void;
@@ -47,7 +48,7 @@ export function WorkoutProvider({
 }: {
   children: ReactNode;
 }) {
-  const [selectedWeek, setSelectedWeek] = useState(2);
+  const [selectedWeek, setSelectedWeek] = useState(1);
   const [activeDay, setActiveDay] = useState(3);
 
   const [started, setStarted] = useState(false);
@@ -109,6 +110,20 @@ export function WorkoutProvider({
     setRestUntil(null);
   }
 
+
+  function finishTestWorkout() {
+    if (selectedWeek !== 1) return;
+
+    setCompletedWorkouts((previous) => ({
+      ...previous,
+      '1:1': true,
+    }));
+
+    setStarted(false);
+    setRestUntil(null);
+  }
+
+
   function saveSet(id: number, set: SavedSet) {
     const exercise = exercises.find(
       (item) => item.id === id
@@ -161,6 +176,7 @@ export function WorkoutProvider({
         isWorkoutDone,
         start,
         finish,
+        finishTestWorkout,
         saveSet,
         clearRest,
         complete,

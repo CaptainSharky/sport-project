@@ -21,6 +21,7 @@ import { ExerciseSetsPage } from '../features/workout/view/ExerciseSetsPage';
 import { RestPage } from '../features/workout/view/RestPage';
 
 import { WorkoutProvider } from '../features/workout/model/WorkoutContext';
+import { TestWorkoutPage } from '../features/workout/view/TestWorkoutPage';
 
 function WelcomeRoute() {
   const navigate = useNavigate();
@@ -68,6 +69,12 @@ export function AppRouter() {
           <Route path="/home" element={<HomePage />} />
 
           <Route path="/program" element={<ProgramPage />} />
+          
+          
+          <Route
+            path="/workout/:day/test"
+            element={<TestWorkoutPage />}
+          />
 
           <Route
             path="/workout/:day/plan"
