@@ -26,7 +26,6 @@ export function WorkoutActivePage() {
   isExerciseDone,
 } = useWorkout();
 
-  const [showNotice, setShowNotice] = useState(false);
   const [finishDialogOpen, setFinishDialogOpen] = useState(false);
   const [showSuccessDialog, setShowSuccessDialog] = useState(false);
   const [showIncompleteWarning, setShowIncompleteWarning] = useState(false);
@@ -46,14 +45,6 @@ export function WorkoutActivePage() {
       </WorkoutShell>
     );
   }
-
-
-  function handleFinish() {
-    if (!complete) { setShowNotice(true); return; }
-    finish();
-    navigate('/program');
-  }
-
 
   const incompleteExercises = exercises.filter(
     (exercise) => !isExerciseDone(exercise.id)
@@ -201,7 +192,6 @@ export function WorkoutActivePage() {
     })}
   </Box>
       <Box sx={{ mt: 2 }}>
-        {showNotice && !complete && <Typography role="alert" sx={{ color: '#F08078', fontSize: 13, mb: 1.5 }}>Запиши все подходы, чтобы завершить тренировку.</Typography>}
         <PrimaryButton endIcon={<AppIcon name="check" size={17} dark />} onClick={() => setFinishDialogOpen(true)}>Завершить тренировку</PrimaryButton>
       </Box>
 

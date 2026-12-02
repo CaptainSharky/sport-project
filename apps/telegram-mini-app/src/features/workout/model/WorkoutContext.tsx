@@ -1,3 +1,4 @@
+
 import {
   createContext,
   useContext,
@@ -12,6 +13,7 @@ import {
 } from './workoutData';
 
 type SavedWorkout = Record<number, SavedSet[]>;
+
 type ExerciseTest = {
   testSet?: SavedSet;
   rpe?: number;
@@ -77,29 +79,29 @@ export function WorkoutProvider({
     Record<string, SavedWorkout>
   >({});
 
-const [globalExerciseTests, setGlobalExerciseTests] =
-  useState<GlobalExerciseTests>(() => {
+  const [globalExerciseTests, setGlobalExerciseTests] =
+    useState<GlobalExerciseTests>(() => {
+      try {
+        const stored = localStorage.getItem(
+          EXERCISE_TESTS_STORAGE_KEY
+        );
+
+        return stored ? JSON.parse(stored) : {};
+      } catch {
+        return {};
+      }
+    });
+
+  useEffect(() => {
     try {
-      const stored = localStorage.getItem(
-        EXERCISE_TESTS_STORAGE_KEY
+      localStorage.setItem(
+        EXERCISE_TESTS_STORAGE_KEY,
+        JSON.stringify(globalExerciseTests)
       );
-
-      return stored ? JSON.parse(stored) : {};
     } catch {
-      return {};
+      // Продолжаем работу, если хранилище недоступно.
     }
-  });
-
-useEffect(() => {
-  try {
-    localStorage.setItem(
-      EXERCISE_TESTS_STORAGE_KEY,
-      JSON.stringify(globalExerciseTests)
-    );
-  } catch {
-    // Продолжаем работу, если хранилище недоступно.
-  }
-}, [globalExerciseTests]);
+  }, [globalExerciseTests]);
 
   const [completedWorkouts, setCompletedWorkouts] = useState<
     Record<string, boolean>
@@ -111,7 +113,7 @@ useEffect(() => {
     null
   );
 
-  // Уникальный ключ: неделя + день тренировки
+  // Уникальный ключ: неделя + день тренировки.
   const workoutKey = `${selectedWeek}:${activeDay}`;
 
   const saved = savedByWorkout[workoutKey] ?? {};
@@ -132,7 +134,7 @@ useEffect(() => {
     exercises.length > 0 &&
     exercises.every(
       (exercise) => isExerciseDone(exercise.id)
-  );
+    );
 
   const finished = Boolean(
     completedWorkouts[workoutKey]
@@ -162,7 +164,6 @@ useEffect(() => {
     setRestUntil(null);
   }
 
-
   function finishTestWorkout() {
     if (selectedWeek !== 1) return;
 
@@ -175,84 +176,83 @@ useEffect(() => {
     setRestUntil(null);
   }
 
+  function saveTestSet(id: number, set: SavedSet) {
+    const exercise = exercises.find(
+      (item) => item.id === id
+    );
 
-function saveTestSet(id: number, set: SavedSet) {
-  const exercise = exercises.find(
-    (item) => item.id === id
-  );
+    if (!exercise) return;
 
-  if (!exercise) return;
+    if (hasExerciseRpe(id)) return;
 
-  if (hasExerciseRpe(id)) return;
+    if ((saved[id]?.length ?? 0) > 0) return;
 
-  if ((saved[id]?.length ?? 0) > 0) return;
+    if (
+      !Number.isFinite(set.weight) ||
+      !Number.isInteger(set.reps) ||
+      set.weight < 0 ||
+      set.reps <= 0
+    ) {
+      return;
+    }
 
-  if (
-    !Number.isFinite(set.weight) ||
-    !Number.isInteger(set.reps) ||
-    set.weight < 0 ||
-    set.reps <= 0
-  ) {
-    return;
+    setGlobalExerciseTests((previous) => ({
+      ...previous,
+      [exercise.name]: {
+        testSet: set,
+      },
+    }));
   }
 
-  setGlobalExerciseTests((previous) => ({
-    ...previous,
-    [exercise.name]: {
-      testSet: set,
-    },
-  }));
-}
+  function saveRpe(id: number, rpe: number) {
+    const exercise = exercises.find(
+      (item) => item.id === id
+    );
 
-function saveRpe(id: number, rpe: number) {
-  const exercise = exercises.find(
-    (item) => item.id === id
-  );
+    if (!exercise) return;
 
-  if (!exercise) return;
+    if (!exerciseTests[id]?.testSet) return;
 
-  if (!exerciseTests[id]?.testSet) return;
+    if (hasExerciseRpe(id)) return;
 
-  if (hasExerciseRpe(id)) return;
+    if ((saved[id]?.length ?? 0) > 0) return;
 
-  if ((saved[id]?.length ?? 0) > 0) return;
+    if (
+      !Number.isFinite(rpe) ||
+      rpe < 6 ||
+      rpe > 10
+    ) {
+      return;
+    }
 
-  if (
-    !Number.isFinite(rpe) ||
-    rpe < 6 ||
-    rpe > 10
-  ) {
-    return;
+    setGlobalExerciseTests((previous) => ({
+      ...previous,
+      [exercise.name]: {
+        ...previous[exercise.name],
+        rpe,
+      },
+    }));
   }
 
-  setGlobalExerciseTests((previous) => ({
-    ...previous,
-    [exercise.name]: {
-      ...previous[exercise.name],
-      rpe,
-    },
-  }));
-}
+  function hasExerciseRpe(id: number) {
+    return (
+      exerciseTests[id]?.testSet !== undefined &&
+      exerciseTests[id]?.rpe !== undefined
+    );
+  }
 
-function hasExerciseRpe(id: number) {
-  return (
-    exerciseTests[id]?.testSet !== undefined &&
-    exerciseTests[id]?.rpe !== undefined
-  );
-}
+  function isExerciseDone(id: number) {
+    const exercise = exercises.find(
+      (item) => item.id === id
+    );
 
-function isExerciseDone(id: number) {
-  const exercise = exercises.find(
-    (item) => item.id === id
-  );
+    if (!exercise) return false;
 
-  if (!exercise) return false;
-
-  return (
-    hasExerciseRpe(id) &&
-    (saved[id]?.length ?? 0) >= exercise.setCount
-  );
-}
+    return (
+      hasExerciseRpe(id) &&
+      (saved[id]?.length ?? 0) >= exercise.setCount
+    );
+  }
 
   function saveSet(id: number, set: SavedSet) {
     if (!hasExerciseRpe(id)) return;

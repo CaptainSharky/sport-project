@@ -5,7 +5,6 @@ import { PrimaryButton } from '../../../shared/ui/PrimaryButton';
 import { AppIcon } from '../../../shared/ui/AppIcon';
 import { getWorkoutExercises } from '../model/workoutData';
 import { useWorkout } from '../model/WorkoutContext';
-import { getUntestedExercises } from '../model/workoutData';
 export function WorkoutPlanPage() {
   const navigate = useNavigate();
 

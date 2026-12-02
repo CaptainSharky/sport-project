@@ -1,3 +1,4 @@
+
 import {
   BrowserRouter,
   Navigate,
@@ -72,8 +73,7 @@ export function AppRouter() {
           <Route path="/profile" element={<ProfilePage />} />
 
           <Route path="/program" element={<ProgramPage />} />
-          
-          
+
           <Route
             path="/workout/:day/exercise/:id/test"
             element={<TestWorkoutPage />}

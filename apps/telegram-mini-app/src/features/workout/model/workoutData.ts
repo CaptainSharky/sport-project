@@ -1,4 +1,6 @@
+
 import { hasTestResult } from './testWorkoutData';
+
 export interface Exercise {
   id: number;
   name: string;
@@ -112,7 +114,9 @@ const dayThree: Exercise[] = [
   },
 ];
 
-export function getWorkoutExercises(day: number): Exercise[] {
+export function getWorkoutExercises(
+  day: number
+): Exercise[] {
   if (day === 1) return dayOne;
   if (day === 2) return dayTwo;
   if (day === 3) return dayThree;
@@ -125,9 +129,10 @@ export type SavedSet = {
   reps: number;
 };
 
-
 // Определяем упражнения, которые ещё не тестировали.
-export function getUntestedExercises(day: number): Exercise[] {
+export function getUntestedExercises(
+  day: number
+): Exercise[] {
   return getWorkoutExercises(day).filter(
     (exercise) => !hasTestResult(exercise.name)
   );

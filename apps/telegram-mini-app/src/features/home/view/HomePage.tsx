@@ -259,7 +259,6 @@ export function HomePage() {
               </Box>
             ))}
           </Box>
-    
           <PrimaryButton
             onClick={() => navigate(`/workout/${program.nextWorkout.day}/plan`)}
             endIcon={
