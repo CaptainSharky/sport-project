@@ -42,7 +42,7 @@ export function WorkoutPlanPage() {
         {exercises.map((exercise) => (
           <Box key={exercise.id} sx={{ display: 'flex', alignItems: 'center', gap: 1.5, bgcolor: 'background.paper', borderRadius: '14px', px: 1.5, minHeight: 60 }}>
             <Box sx={{ width: 30, height: 30, border: '1px solid #788789', borderRadius: '50%', display: 'grid', placeItems: 'center', color: 'text.secondary', flexShrink: 0 }}>{exercise.id}</Box>
-            
+
             <Box sx={{ flex: 1, minWidth: 0 }}>
               <Typography
                 sx={{

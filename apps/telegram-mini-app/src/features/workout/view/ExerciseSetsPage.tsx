@@ -12,7 +12,6 @@ import { WorkoutShell } from '../../../shared/ui/WorkoutShell';
 import { getWorkoutExercises } from '../model/workoutData';
 import { useWorkout } from '../model/WorkoutContext';
 
-
 type StepperProps = {
   title: string;
   value: number;
@@ -636,4 +635,3 @@ export function ExerciseSetsPage() {
     </WorkoutShell>
   );
 }
-

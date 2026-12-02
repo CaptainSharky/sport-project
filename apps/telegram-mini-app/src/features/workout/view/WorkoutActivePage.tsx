@@ -13,7 +13,7 @@ export function WorkoutActivePage() {
   const navigate = useNavigate();
   const { day: dayParam } = useParams();
   const day = Number(dayParam);
-  
+
   const exercises = getWorkoutExercises(day);
 
   const {
@@ -195,7 +195,7 @@ export function WorkoutActivePage() {
         <PrimaryButton endIcon={<AppIcon name="check" size={17} dark />} onClick={() => setFinishDialogOpen(true)}>Завершить тренировку</PrimaryButton>
       </Box>
 
-      
+
 
       <WorkoutStatusDialog
         status={
