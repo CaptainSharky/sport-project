@@ -101,6 +101,7 @@ const dayThree: Exercise[] = [
     setCount: 3,
     targetWeight: 0,
     targetReps: 6,
+    requiresWeight: false,
   },
   {
     id: 5,

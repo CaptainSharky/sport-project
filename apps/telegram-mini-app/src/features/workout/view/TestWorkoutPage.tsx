@@ -1,11 +1,13 @@
 
 import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import {
+  Navigate,
+  useNavigate,
+  useParams,
+} from 'react-router-dom';
 
 import {
   Box,
-  Collapse,
-  Slider,
   TextField,
   Typography,
 } from '@mui/material';
@@ -14,474 +16,374 @@ import { AppIcon } from '../../../shared/ui/AppIcon';
 import { PrimaryButton } from '../../../shared/ui/PrimaryButton';
 import { WorkoutShell } from '../../../shared/ui/WorkoutShell';
 
-import {
-  getTestResults,
-  getTestResult,
-  saveTestResult,
-  type TestResult,
-} from '../model/testWorkoutData';
-
 import { getWorkoutExercises } from '../model/workoutData';
 import { useWorkout } from '../model/WorkoutContext';
 
-type DraftResult = {
-  weight: string;
-  reps: string;
-  rpe: number;
-};
-
 export function TestWorkoutPage() {
   const navigate = useNavigate();
-  const { day: dayParam } = useParams();
+
+  const { day: dayParam, id: idParam } = useParams();
 
   const day = Number(dayParam);
+  const exerciseId = Number(idParam);
 
-  const { selectedWeek, start } = useWorkout();
+const {
+  selectedWeek,
+  activeDay,
+  exerciseTests,
+  saveTestSet,
+  saved,
+  hasExerciseRpe,
+} = useWorkout();
 
-  const exercises = getWorkoutExercises(day);
-
-  const [results, setResults] = useState<TestResult[]>(
-    () => getTestResults()
+  const exercise = getWorkoutExercises(day).find(
+    (item) => item.id === exerciseId
   );
 
-  const [openedId, setOpenedId] = useState<number | null>(
-    null
+  const savedTest = exerciseTests[exerciseId]?.testSet;
+
+  const requiresWeight = exercise?.requiresWeight !== false;
+
+  const [opened, setOpened] = useState(!savedTest);
+
+  const [weight, setWeight] = useState(
+    savedTest ? String(savedTest.weight) : ''
   );
 
-  const [drafts, setDrafts] = useState<
-    Record<number, DraftResult>
-  >({});
+  const [reps, setReps] = useState(
+    savedTest ? String(savedTest.reps) : ''
+  );
 
   const [error, setError] = useState('');
 
-  // Проверка сохранения конкретного упражнения.
-  function findResult(name: string) {
-    const stored = getTestResult(name);
+  const workingStarted =
+    (saved[exerciseId]?.length ?? 0) > 0;
 
-    if (!stored) return null;
+  const basePath = `/workout/${day}/exercise/${exerciseId}`;
 
-    return (
-      results.find(
-        (result) =>
-          result.exerciseName.toLowerCase() ===
-          stored.exerciseName.toLowerCase()
-      ) ?? stored
-    );
-  }
+  function handleSave() {
+    const weightValue = requiresWeight
+      ? Number(weight.replace(',', '.'))
+      : 0;
 
-  // Обновление введённых значений.
-  function updateDraft(
-    id: number,
-    field: keyof DraftResult,
-    value: string | number
-  ) {
-    setDrafts((previous) => ({
-      ...previous,
-      [id]: {
-        weight: previous[id]?.weight ?? '',
-        reps: previous[id]?.reps ?? '',
-        rpe: previous[id]?.rpe ?? 8,
-        [field]: value,
-      },
-    }));
-  }
-
-  // Сохранение тестовых данных одного упражнения.
-  function saveExercise(id: number) {
-    const exercise = exercises.find(
-      (item) => item.id === id
-    );
-
-    if (!exercise) return;
-
-    const draft = drafts[id];
-
-    const weight = Number(draft?.weight);
-    const reps = Number(draft?.reps);
-    const rpe = draft?.rpe ?? 8;
-
-    const requiresWeight =
-      exercise.requiresWeight !== false;
+    const repsValue = Number(reps);
 
     const weightValid =
       !requiresWeight ||
       (
-        draft?.weight.trim() !== '' &&
-        Number.isFinite(weight) &&
-        weight > 0
+        weight.trim() !== '' &&
+        Number.isFinite(weightValue) &&
+        weightValue > 0
       );
 
     const repsValid =
-      draft?.reps.trim() !== '' &&
-      Number.isInteger(reps) &&
-      reps >= 1 &&
-      reps <= 30;
+      reps.trim() !== '' &&
+      Number.isInteger(repsValue) &&
+      repsValue >= 1 &&
+      repsValue <= 30;
 
-    if (!draft || !weightValid || !repsValid) {
+    if (!weightValid || !repsValid) {
       setError(
-        'Введи корректный вес и число повторений.'
+        'Введи корректный вес и количество повторений.'
       );
       return;
     }
 
-    const result: TestResult = {
-      exerciseId: exercise.id,
-      exerciseName: exercise.name,
-      weight: requiresWeight ? weight : 0,
-      reps,
-      rpe,
-    };
+    saveTestSet(exerciseId, {
+      weight: weightValue,
+      reps: repsValue,
+    });
 
-    // Сохраняем сразу, а не только в конце тренировки.
-    saveTestResult(result);
-
-    setResults(getTestResults());
+    setOpened(false);
     setError('');
-    setOpenedId(null);
   }
 
-  // Проверяем только наличие данных для всех упражнений.
-  const allTested = exercises.length > 0 &&
-    exercises.every(
-      (exercise) => findResult(exercise.name) !== null
-    );
+  if (!exercise || activeDay !== day) {
+  return (
+    <WorkoutShell>
+      <Typography sx={{ mb: 2 }}>
+        Упражнение недоступно.
+      </Typography>
 
-  function handleContinue() {
-    if (!allTested) {
-      setError(
-        'Сначала запиши тестовые данные новых упражнений.'
-      );
-      return;
-    }
+      <PrimaryButton
+        onClick={() => navigate('/program')}
+      >
+        Вернуться к программе
+      </PrimaryButton>
+    </WorkoutShell>
+  );
+}
 
-    start(day);
-    navigate(`/workout/${day}/active`);
-  }
-
-  if (exercises.length === 0) {
-    return (
-      <WorkoutShell>
-        <Typography>
-          Тренировка не найдена.
-        </Typography>
-      </WorkoutShell>
-    );
-  }
+if (hasExerciseRpe(exerciseId)) {
+  return <Navigate to={basePath} replace />;
+}
 
   return (
     <WorkoutShell>
       <Box
-        component="main"
+        component="button"
+        type="button"
+        onClick={() =>
+          navigate(`/workout/${day}/active`)
+        }
         sx={{
-          flex: 1,
           display: 'flex',
-          flexDirection: 'column',
-          pt: 2,
+          alignItems: 'center',
+          gap: 0.75,
+          bgcolor: 'transparent',
+          border: 0,
+          p: 0,
+          mb: 1.5,
+          color: 'text.secondary',
+          cursor: 'pointer',
+          alignSelf: 'flex-start',
+        }}
+      >
+        <AppIcon
+          name="arrow-left"
+          size={12}
+          inactive
+        />
+
+        <Typography sx={{ fontSize: 11 }}>
+          НЕДЕЛЯ {selectedWeek} · ДЕНЬ {day}
+        </Typography>
+      </Box>
+
+      <Typography
+        component="h1"
+        sx={{
+          fontSize: 20,
+          fontWeight: 700,
+          mb: 1.5,
+        }}
+      >
+        {exercise.name}
+      </Typography>
+
+      <Box
+        sx={{
+          bgcolor: '#23392E',
+          borderRadius: '12px',
+          p: 1.5,
+          mb: 2,
         }}
       >
         <Typography
           sx={{
-            color: 'primary.main',
+            fontSize: 13,
+            mb: 1,
+          }}
+        >
+          ⓘ Тестовый блок
+        </Typography>
+
+        <Typography
+          sx={{
             fontSize: 11,
-            fontWeight: 600,
-            mb: 1.5,
-          }}
-        >
-          НЕДЕЛЯ {selectedWeek} · ДЕНЬ {day}
-        </Typography>
-
-        <Typography
-          component="h1"
-          sx={{
-            fontSize: 20,
-            fontWeight: 700,
-            mb: 1.5,
-          }}
-        >
-          Тренировка {day}
-        </Typography>
-
-        <Typography
-          sx={{
-            fontSize: 14,
             lineHeight: 1.4,
             color: 'text.secondary',
-            mb: 2,
           }}
         >
-          Для новых упражнений запиши тестовые
-          показатели. Ранее сохранённые данные
-          повторно вводить не нужно.
+          Сначала выполни тестовый подход и запиши
+          результат. RPE потребуется после завершения
+          тестового блока.
+        </Typography>
+      </Box>
+
+      <Box
+        sx={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          mb: 1.5,
+        }}
+      >
+        <Typography
+          sx={{
+            fontSize: 11,
+            color: 'text.secondary',
+          }}
+        >
+          ТЕСТОВЫЕ ПОДХОДЫ
         </Typography>
 
-        <Box sx={{ display: 'grid', gap: 1.25 }}>
-          {exercises.map((exercise) => {
-            const saved = findResult(exercise.name);
+        <Typography
+          sx={{
+            fontSize: 11,
+            color: 'primary.main',
+          }}
+        >
+          {savedTest ? 1 : 0} / 1
+        </Typography>
+      </Box>
 
-            const draft = drafts[exercise.id] ?? {
-              weight: '',
-              reps: '',
-              rpe: 8,
-            };
+      <Box
+        sx={{
+          bgcolor: 'background.paper',
+          borderRadius: '18px',
+          overflow: 'hidden',
+          mb: 1.5,
+        }}
+      >
+        <Box
+          component="button"
+          type="button"
+          disabled={workingStarted}
+          onClick={() => {
+            setOpened(!opened);
+            setError('');
+          }}
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 1.5,
+            width: '100%',
+            minHeight: 64,
+            p: 1.5,
+            bgcolor: 'transparent',
+            color: 'text.primary',
+            border: 0,
+            textAlign: 'left',
+            cursor: workingStarted
+              ? 'default'
+              : 'pointer',
+          }}
+        >
+          {savedTest ? (
+            <AppIcon
+              name="circle-check"
+              size={34}
+            />
+          ) : (
+            <Box
+              sx={{
+                width: 32,
+                height: 32,
+                border: '1px solid #718080',
+                borderRadius: '50%',
+                display: 'grid',
+                placeItems: 'center',
+                flexShrink: 0,
+              }}
+            >
+              1
+            </Box>
+          )}
 
-            return (
-              <Box
-                key={exercise.id}
-                sx={{
-                  bgcolor: 'background.paper',
-                  borderRadius: '18px',
-                  overflow: 'hidden',
-                }}
-              >
-                <Box
-                  component="button"
-                  type="button"
-                  aria-expanded={openedId === exercise.id}
-                  onClick={() => {
-                    // Если тестовые данные уже сохранены,
-                    // повторно открывать упражнение не нужно.
-                    if (saved) return;
+          <Box sx={{ flex: 1 }}>
+            <Typography sx={{ fontSize: 14 }}>
+              Подход 1
+            </Typography>
 
-                    setOpenedId(
-                      openedId === exercise.id ? null : exercise.id
-                    );
+            <Typography
+              sx={{
+                fontSize: 12,
+                color: 'text.secondary',
+                mt: 0.5,
+              }}
+            >
+              {savedTest
+                ? requiresWeight
+                  ? `${savedTest.weight} кг × ${savedTest.reps}`
+                  : `${savedTest.reps} повторений`
+                : 'Ожидает выполнения'}
+            </Typography>
+          </Box>
 
-                    setError('');
-                  }}
-
-
-                  sx={{
-                    width: '100%',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 1.25,
-                    p: 1.5,
-                    border: 0,
-                    bgcolor: 'transparent',
-                    color: 'text.primary',
-                    cursor: saved ? 'default' : 'pointer',
-                    textAlign: 'left',
-                    fontFamily: 'inherit',
-                  }}
-                >
-                  <Box
-                    sx={{
-                      width: 32,
-                      height: 32,
-                      border: '1px solid #718080',
-                      borderRadius: '50%',
-                      display: 'grid',
-                      placeItems: 'center',
-                      flexShrink: 0,
-                      fontSize: 13,
-                    }}
-                  >
-                    {exercise.id}
-                  </Box>
-
-                  <Box sx={{ flex: 1, minWidth: 0 }}>
-                    <Typography
-                      sx={{
-                        fontSize: 13,
-                        fontWeight: 600,
-                      }}
-                    >
-                      {exercise.name}
-                    </Typography>
-
-                    <Typography
-                      sx={{
-                        color: 'primary.main',
-                        fontSize: 11,
-                        mt: 0.5,
-                      }}
-                    >
-                      {saved
-                        ? `RPE сохранён: ${saved.rpe.toFixed(1)}`
-                        : 'Нужно ввести RPE'}
-                    </Typography>
-                  </Box>
-
-                  <Box
-                    sx={{
-                      width: 44,
-                      height: 44,
-                      bgcolor: '#314D36',
-                      borderRadius: '12px',
-                      display: 'grid',
-                      placeItems: 'center',
-                      flexShrink: 0,
-                    }}
-                  >
-                    <AppIcon
-                      name={
-                        saved ? 'circle-check' : 'trending-up'
-                      }
-                      size={25}
-                    />
-                  </Box>
-                </Box>
-
-                
-                  {!saved && (
-                    <Collapse in={openedId === exercise.id}>
-                    <Box
-                      sx={{
-                        px: 2,
-                        pb: 2,
-                        pt: 1,
-                        borderTop: '1px solid #354243',
-                      }}
-                    >
-                      <Typography
-                        sx={{
-                          fontSize: 14,
-                          fontWeight: 600,
-                          mb: 1.5,
-                        }}
-                      >
-                        Результат тестового подхода
-                      </Typography>
-
-                      <Box
-                        sx={{
-                          display: 'flex',
-                          gap: 1.5,
-                          mb: 2,
-                        }}
-                      >
-                        {exercise.requiresWeight !== false && (
-                          <TextField
-                            fullWidth
-                            label="Вес, кг"
-                            type="number"
-                            size="small"
-                            value={draft.weight}
-                            onChange={(event) =>
-                              updateDraft(
-                                exercise.id,
-                                'weight',
-                                event.target.value
-                              )
-                            }
-                          />
-                        )}
-
-                        <TextField
-                          fullWidth
-                          label="Повторения"
-                          type="number"
-                          size="small"
-                          value={draft.reps}
-                          onChange={(event) =>
-                            updateDraft(
-                              exercise.id,
-                              'reps',
-                              event.target.value
-                            )
-                          }
-                        />
-                      </Box>
-
-                      <Box
-                        sx={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                        }}
-                      >
-                        <Typography sx={{ fontSize: 14 }}>
-                          RPE тестового подхода
-                        </Typography>
-
-                        <Typography
-                          sx={{
-                            color: 'primary.main',
-                            fontWeight: 700,
-                          }}
-                        >
-                          {draft.rpe.toFixed(1)}
-                        </Typography>
-                      </Box>
-
-                      <Slider
-                        value={draft.rpe}
-                        min={6}
-                        max={10}
-                        step={0.5}
-                        onChange={(_, value) =>
-                          updateDraft(
-                            exercise.id,
-                            'rpe',
-                            value as number
-                          )
-                        }
-                        valueLabelDisplay="auto"
-                        sx={{ color: 'primary.main' }}
-                      />
-
-                      <Box
-                        sx={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          mb: 2,
-                        }}
-                      >
-                        <Typography
-                          sx={{
-                            fontSize: 12,
-                            color: 'text.secondary',
-                          }}
-                        >
-                          6 · Легко
-                        </Typography>
-
-                        <Typography
-                          sx={{
-                            fontSize: 12,
-                            color: 'text.secondary',
-                          }}
-                        >
-                          10 · Отказ
-                        </Typography>
-                      </Box>
-
-                      <PrimaryButton
-                        onClick={() => saveExercise(exercise.id)}
-                      >
-                        {saved ? 'Сохранить изменения' : 'Сохранить результат'}
-                      </PrimaryButton>
-                    </Box>
-                  </Collapse>
-                  )}
-              </Box>
-            );
-          })}
+          <AppIcon
+            name="chevron-right"
+            size={18}
+          />
         </Box>
 
-        {error && (
-          <Typography
-            role="alert"
+        {opened && !workingStarted && (
+          <Box
             sx={{
-              color: '#F08078',
-              mt: 2,
-              fontSize: 13,
+              p: 1.5,
+              borderTop: '1px solid #354243',
             }}
           >
-            {error}
-          </Typography>
-        )}
+            <Box
+              sx={{
+                display: 'flex',
+                gap: 1.25,
+                mb: 1.5,
+              }}
+            >
+              {requiresWeight && (
+                <TextField
+                  fullWidth
+                  size="small"
+                  label="Вес, кг"
+                  value={weight}
+                  onChange={(event) =>
+                    setWeight(event.target.value)
+                  }
+                />
+              )}
 
-        <Box sx={{ mt: 'auto', pt: 3, pb: 2 }}>
-          <PrimaryButton
-            onClick={handleContinue}
-            endIcon={
-              <AppIcon name="arrow-right" size={17} dark />
-            }
-          >
-            Продолжить к рабочим подходам
-          </PrimaryButton>
-        </Box>
+              <TextField
+                fullWidth
+                size="small"
+                type="number"
+                label="Повторения"
+                value={reps}
+                onChange={(event) =>
+                  setReps(event.target.value)
+                }
+              />
+            </Box>
+
+            {error && (
+              <Typography
+                role="alert"
+                sx={{
+                  color: '#F08078',
+                  fontSize: 12,
+                  mb: 1.5,
+                }}
+              >
+                {error}
+              </Typography>
+            )}
+
+            <PrimaryButton
+              onClick={handleSave}
+              endIcon={
+                <AppIcon
+                  name="check"
+                  size={17}
+                  dark
+                />
+              }
+            >
+              Сохранить тестовый подход
+            </PrimaryButton>
+          </Box>
+        )}
       </Box>
+
+      <PrimaryButton
+        disabled={!savedTest || opened}
+        onClick={() =>
+          navigate(
+            workingStarted
+              ? basePath
+              : `${basePath}/rpe`
+          )
+        }
+        endIcon={
+          <AppIcon
+            name="arrow-right"
+            size={17}
+            dark
+          />
+        }
+      >
+        {workingStarted
+          ? 'Вернуться к рабочим подходам'
+          : 'Ввести RPE'}
+      </PrimaryButton>
     </WorkoutShell>
   );
 }

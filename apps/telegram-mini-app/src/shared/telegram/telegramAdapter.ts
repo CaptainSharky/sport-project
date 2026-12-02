@@ -24,6 +24,10 @@ export function createTelegramAdapter(
     hasLaunchData(): boolean {
       return Boolean(webApp?.initData);
     },
+
+    getInitData(): string {
+      return webApp?.initData ?? '';
+    },
   };
 }
 

@@ -6,8 +6,6 @@ import { AppIcon } from '../../../shared/ui/AppIcon';
 import { getWorkoutExercises } from '../model/workoutData';
 import { useWorkout } from '../model/WorkoutContext';
 import { getUntestedExercises } from '../model/workoutData';
-import { hasTestResult } from '../model/testWorkoutData';
-
 export function WorkoutPlanPage() {
   const navigate = useNavigate();
 
@@ -56,21 +54,6 @@ export function WorkoutPlanPage() {
               >
                 {exercise.name}
               </Typography>
-
-              <Typography
-                sx={{
-                  color: hasTestResult(exercise.name)
-                    ? 'text.secondary'
-                    : 'primary.main',
-                  fontSize: 11,
-                  fontWeight: 500,
-                  mt: 0.5,
-                }}
-              >
-                {hasTestResult(exercise.name)
-                  ? 'RPE сохранён'
-                  : 'Нужно ввести RPE'}
-              </Typography>
             </Box>
 
             <Box sx={{ bgcolor: '#314D36', borderRadius: '10px', p: 1 }}><AppIcon name="trending-up" size={22} /></Box>
@@ -89,14 +72,6 @@ export function WorkoutPlanPage() {
         onClick={() => {
           if (done) {
             navigate('/program');
-            return;
-          }
-
-          
-          const untestedExercises = getUntestedExercises(day);
-
-          if (untestedExercises.length > 0) {
-            navigate(`/workout/${day}/test`);
             return;
           }
 

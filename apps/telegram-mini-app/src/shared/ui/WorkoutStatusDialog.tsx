@@ -11,6 +11,7 @@ type DialogStatus =
   | 'confirm'
   | 'loading'
   | 'error'
+  | 'success'
   | null;
 
 type WorkoutStatusDialogProps = {
@@ -18,6 +19,9 @@ type WorkoutStatusDialogProps = {
   onClose: () => void;
   onConfirm?: () => void;
   onRetry?: () => void;
+  onSuccess?: () => void;
+  week?: number;
+  day?: number;
 };
 
 export function WorkoutStatusDialog({
@@ -25,6 +29,9 @@ export function WorkoutStatusDialog({
   onClose,
   onConfirm,
   onRetry,
+  onSuccess,
+  week,
+  day,
 }: WorkoutStatusDialogProps) {
   const isLoading = status === 'loading';
 
@@ -125,6 +132,107 @@ export function WorkoutStatusDialog({
             </Button>
           </Box>
         )}
+
+
+        {/* Успешное завершение тренировки */}
+        {status === 'success' && (
+        <Box
+            role="status"
+            sx={{
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            textAlign: 'center',
+            py: 1,
+            }}
+        >
+            <Box
+            sx={{
+                width: 70,
+                height: 70,
+                borderRadius: '50%',
+                bgcolor: '#314D36',
+                display: 'grid',
+                placeItems: 'center',
+                mb: 2,
+            }}
+            >
+            <Typography
+                sx={{
+                color: '#C8F866',
+                fontSize: 36,
+                fontWeight: 700,
+                }}
+            >
+                ✓
+            </Typography>
+            </Box>
+
+            <Typography
+            sx={{
+                fontSize: 21,
+                fontWeight: 700,
+                mb: 1,
+            }}
+            >
+            Тренировка завершена!
+            </Typography>
+
+            <Typography
+            sx={{
+                fontSize: 14,
+                color: '#AAB7B9',
+                lineHeight: 1.5,
+                mb: 2,
+            }}
+            >
+            Тренировка отмечена выполненной.
+            </Typography>
+
+            {week !== undefined && day !== undefined && (
+            <Box
+                sx={{
+                bgcolor: '#273E30',
+                borderRadius: '12px',
+                px: 2,
+                py: 1.5,
+                width: '100%',
+                mb: 2,
+                }}
+            >
+                <Typography
+                sx={{
+                    color: '#F5F6F7',
+                    fontSize: 14,
+                    fontWeight: 600,
+                }}
+                >
+                Неделя {week} · Тренировка {day}
+                </Typography>
+            </Box>
+            )}
+
+            <Button
+            fullWidth
+            variant="contained"
+            onClick={onSuccess}
+            sx={{
+                bgcolor: '#C8F866',
+                color: '#101617',
+                borderRadius: '12px',
+                minHeight: 46,
+                textTransform: 'none',
+                fontWeight: 700,
+                '&:hover': {
+                bgcolor: '#B9EA58',
+                },
+            }}
+            >
+            На главную →
+            </Button>
+        </Box>
+        )}
+
 
         {/* Состояние загрузки */}
         {status === 'loading' && (

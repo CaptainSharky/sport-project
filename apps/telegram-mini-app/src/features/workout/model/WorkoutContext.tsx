@@ -2,6 +2,7 @@ import {
   createContext,
   useContext,
   useState,
+  useEffect,
   type ReactNode,
 } from 'react';
 
@@ -11,6 +12,17 @@ import {
 } from './workoutData';
 
 type SavedWorkout = Record<number, SavedSet[]>;
+type ExerciseTest = {
+  testSet?: SavedSet;
+  rpe?: number;
+};
+
+type WorkoutTests = Record<number, ExerciseTest>;
+
+type GlobalExerciseTests = Record<string, ExerciseTest>;
+
+const EXERCISE_TESTS_STORAGE_KEY =
+  'smart-strength-exercise-tests-v1';
 
 type WorkoutState = {
   selectedWeek: number;
@@ -21,6 +33,14 @@ type WorkoutState = {
   finished: boolean;
 
   saved: SavedWorkout;
+
+  exerciseTests: WorkoutTests;
+
+  saveTestSet: (id: number, set: SavedSet) => void;
+  saveRpe: (id: number, rpe: number) => void;
+
+  hasExerciseRpe: (id: number) => boolean;
+  isExerciseDone: (id: number) => boolean;
 
   lastExerciseId: number;
   restUntil: number | null;
@@ -57,6 +77,30 @@ export function WorkoutProvider({
     Record<string, SavedWorkout>
   >({});
 
+const [globalExerciseTests, setGlobalExerciseTests] =
+  useState<GlobalExerciseTests>(() => {
+    try {
+      const stored = localStorage.getItem(
+        EXERCISE_TESTS_STORAGE_KEY
+      );
+
+      return stored ? JSON.parse(stored) : {};
+    } catch {
+      return {};
+    }
+  });
+
+useEffect(() => {
+  try {
+    localStorage.setItem(
+      EXERCISE_TESTS_STORAGE_KEY,
+      JSON.stringify(globalExerciseTests)
+    );
+  } catch {
+    // Продолжаем работу, если хранилище недоступно.
+  }
+}, [globalExerciseTests]);
+
   const [completedWorkouts, setCompletedWorkouts] = useState<
     Record<string, boolean>
   >({});
@@ -74,13 +118,21 @@ export function WorkoutProvider({
 
   const exercises = getWorkoutExercises(activeDay);
 
+  const exerciseTests: WorkoutTests = {};
+
+  for (const exercise of exercises) {
+    const test = globalExerciseTests[exercise.name];
+
+    if (test) {
+      exerciseTests[exercise.id] = test;
+    }
+  }
+
   const complete =
     exercises.length > 0 &&
     exercises.every(
-      (exercise) =>
-        (saved[exercise.id]?.length ?? 0) >=
-        exercise.setCount
-    );
+      (exercise) => isExerciseDone(exercise.id)
+  );
 
   const finished = Boolean(
     completedWorkouts[workoutKey]
@@ -124,7 +176,87 @@ export function WorkoutProvider({
   }
 
 
+function saveTestSet(id: number, set: SavedSet) {
+  const exercise = exercises.find(
+    (item) => item.id === id
+  );
+
+  if (!exercise) return;
+
+  if (hasExerciseRpe(id)) return;
+
+  if ((saved[id]?.length ?? 0) > 0) return;
+
+  if (
+    !Number.isFinite(set.weight) ||
+    !Number.isInteger(set.reps) ||
+    set.weight < 0 ||
+    set.reps <= 0
+  ) {
+    return;
+  }
+
+  setGlobalExerciseTests((previous) => ({
+    ...previous,
+    [exercise.name]: {
+      testSet: set,
+    },
+  }));
+}
+
+function saveRpe(id: number, rpe: number) {
+  const exercise = exercises.find(
+    (item) => item.id === id
+  );
+
+  if (!exercise) return;
+
+  if (!exerciseTests[id]?.testSet) return;
+
+  if (hasExerciseRpe(id)) return;
+
+  if ((saved[id]?.length ?? 0) > 0) return;
+
+  if (
+    !Number.isFinite(rpe) ||
+    rpe < 6 ||
+    rpe > 10
+  ) {
+    return;
+  }
+
+  setGlobalExerciseTests((previous) => ({
+    ...previous,
+    [exercise.name]: {
+      ...previous[exercise.name],
+      rpe,
+    },
+  }));
+}
+
+function hasExerciseRpe(id: number) {
+  return (
+    exerciseTests[id]?.testSet !== undefined &&
+    exerciseTests[id]?.rpe !== undefined
+  );
+}
+
+function isExerciseDone(id: number) {
+  const exercise = exercises.find(
+    (item) => item.id === id
+  );
+
+  if (!exercise) return false;
+
+  return (
+    hasExerciseRpe(id) &&
+    (saved[id]?.length ?? 0) >= exercise.setCount
+  );
+}
+
   function saveSet(id: number, set: SavedSet) {
+    if (!hasExerciseRpe(id)) return;
+
     const exercise = exercises.find(
       (item) => item.id === id
     );
@@ -170,6 +302,11 @@ export function WorkoutProvider({
         started,
         finished,
         saved,
+        exerciseTests,
+        saveTestSet,
+        saveRpe,
+        hasExerciseRpe,
+        isExerciseDone,
         lastExerciseId,
         restUntil,
         completedWorkouts,
