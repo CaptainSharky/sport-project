@@ -14,7 +14,6 @@ export function RestPage() {
   const day = Number(dayParam);
 
   const {
-    activeDay,
     saved,
     lastExerciseId,
     restUntil,

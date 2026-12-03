@@ -12,17 +12,16 @@ export interface HomeProgram {
 
 export const mockHomeProgram: HomeProgram = {
   title: 'Основной цикл',
-  currentWeek: 2,
+  currentWeek: 1,
   totalWeeks: 9,
-  completedWeeks: 1,
+  completedWeeks: 0,
   nextWorkout: {
-    day: 3,
+    day: 1,
     exercises: [
-      'Приседания в колодец',
-      'Жим гантелей сидя',
-      'Тяга штанги в наклоне',
+      'Жим штанги лёжа',
+      'Жим платформы ногами',
       'Подтягивания',
-      'Сгибания ног',
+      'Разгибания рук на блоке',
     ],
   },
 };

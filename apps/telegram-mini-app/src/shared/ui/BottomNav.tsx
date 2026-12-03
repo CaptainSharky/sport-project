@@ -20,7 +20,8 @@ const items = [
     icon: 'chart-no-axes-combined',
     path: null,
   },
-  { label: 'Профиль', icon: 'user', path: null },
+  { label: 'Профиль', icon: 'user', path: '/profile' },
+
 ] as const;
 
 export function BottomNav() {
@@ -28,10 +29,12 @@ export function BottomNav() {
   const location = useLocation();
 
   const selected = location.pathname === '/home'
-    ? 0
-    : location.pathname.startsWith('/program') ||
-        location.pathname.startsWith('/workout')
-      ? 1
+  ? 0
+  : location.pathname.startsWith('/program') ||
+      location.pathname.startsWith('/workout')
+    ? 1
+    : location.pathname.startsWith('/profile')
+      ? 4
       : -1;
 
   return (

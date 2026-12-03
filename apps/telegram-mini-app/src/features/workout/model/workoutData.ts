@@ -1,10 +1,13 @@
 
+import { hasTestResult } from './testWorkoutData';
+
 export interface Exercise {
   id: number;
   name: string;
   setCount: number;
   targetWeight: number;
   targetReps: number;
+  requiresWeight?: boolean;
 }
 
 // Временные данные для демонстрации.
@@ -30,6 +33,7 @@ const dayOne: Exercise[] = [
     setCount: 3,
     targetWeight: 0,
     targetReps: 6,
+    requiresWeight: false,
   },
   {
     id: 4,
@@ -99,6 +103,7 @@ const dayThree: Exercise[] = [
     setCount: 3,
     targetWeight: 0,
     targetReps: 6,
+    requiresWeight: false,
   },
   {
     id: 5,
@@ -109,7 +114,9 @@ const dayThree: Exercise[] = [
   },
 ];
 
-export function getWorkoutExercises(day: number): Exercise[] {
+export function getWorkoutExercises(
+  day: number
+): Exercise[] {
   if (day === 1) return dayOne;
   if (day === 2) return dayTwo;
   if (day === 3) return dayThree;
@@ -121,3 +128,12 @@ export type SavedSet = {
   weight: number;
   reps: number;
 };
+
+// Определяем упражнения, которые ещё не тестировали.
+export function getUntestedExercises(
+  day: number
+): Exercise[] {
+  return getWorkoutExercises(day).filter(
+    (exercise) => !hasTestResult(exercise.name)
+  );
+}

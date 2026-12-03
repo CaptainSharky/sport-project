@@ -5,7 +5,6 @@ import { PrimaryButton } from '../../../shared/ui/PrimaryButton';
 import { AppIcon } from '../../../shared/ui/AppIcon';
 import { getWorkoutExercises } from '../model/workoutData';
 import { useWorkout } from '../model/WorkoutContext';
-
 export function WorkoutPlanPage() {
   const navigate = useNavigate();
 
@@ -43,7 +42,19 @@ export function WorkoutPlanPage() {
         {exercises.map((exercise) => (
           <Box key={exercise.id} sx={{ display: 'flex', alignItems: 'center', gap: 1.5, bgcolor: 'background.paper', borderRadius: '14px', px: 1.5, minHeight: 60 }}>
             <Box sx={{ width: 30, height: 30, border: '1px solid #788789', borderRadius: '50%', display: 'grid', placeItems: 'center', color: 'text.secondary', flexShrink: 0 }}>{exercise.id}</Box>
-            <Typography sx={{ flex: 1, fontSize: 15, fontWeight: 600 }}>{exercise.name}</Typography>
+
+            <Box sx={{ flex: 1, minWidth: 0 }}>
+              <Typography
+                sx={{
+                  fontSize: 15,
+                  fontWeight: 600,
+                  lineHeight: 1.4,
+                }}
+              >
+                {exercise.name}
+              </Typography>
+            </Box>
+
             <Box sx={{ bgcolor: '#314D36', borderRadius: '10px', p: 1 }}><AppIcon name="trending-up" size={22} /></Box>
           </Box>
         ))}
@@ -65,6 +76,7 @@ export function WorkoutPlanPage() {
 
           start(day);
           navigate(`/workout/${day}/active`);
+
         }}
       >
         {done ? 'Вернуться к программе' : 'Начать тренировку'}

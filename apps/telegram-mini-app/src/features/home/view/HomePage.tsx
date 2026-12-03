@@ -117,9 +117,9 @@ export function HomePage() {
                     height: 6,
                     borderRadius: 8,
                     bgcolor:
-                      index < program.currentWeek
-                        ? 'primary.main'
-                        : '#405052',
+                      index < program.completedWeeks
+                      ? 'primary.main'
+                      : '#405052',
                   }}
                 />
               )
@@ -259,9 +259,8 @@ export function HomePage() {
               </Box>
             ))}
           </Box>
-
           <PrimaryButton
-            onClick={() => navigate('/workout/3/plan')}
+            onClick={() => navigate(`/workout/${program.nextWorkout.day}/plan`)}
             endIcon={
               <AppIcon
                 name="arrow-right"
