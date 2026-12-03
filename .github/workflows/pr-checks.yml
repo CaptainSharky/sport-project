@@ -42,3 +42,18 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           git diff --check "$BASE_SHA...$HEAD_SHA"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/telegram-mini-app/package-lock.json
+
+      - name: Install dependencies
+        working-directory: apps/telegram-mini-app
+        run: npm ci
+
+      - name: Run tests
+        working-directory: apps/telegram-mini-app
+        run: npm test
