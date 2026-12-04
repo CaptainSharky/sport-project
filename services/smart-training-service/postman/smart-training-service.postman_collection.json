@@ -1,5 +1,6 @@
 {
   "info": {
+    "_postman_id": "fa50852f-3a1c-4711-a55a-5770890cba03",
     "name": "SMART STRENGTH — Smart Training Service",
     "description": "Десять прикладных маршрутов и последовательный сценарий с проверками успешных и ошибочных ответов. Импортируйте окружение Smart Training Service — Local. Для первого полного запуска используйте новый тестовый UUID в userId. Для повторного запуска задайте другой тестовый UUID. Подробности и ограничения в postman/README.md.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
@@ -100,7 +101,7 @@
                   ]
                 }
               },
-              "status": "",
+              "status": "OK",
               "code": 200,
               "_postman_previewlanguage": "json",
               "header": [
@@ -231,7 +232,7 @@
                   }
                 }
               },
-              "status": "",
+              "status": "Internal Server Error",
               "code": 500,
               "_postman_previewlanguage": "json",
               "header": [
@@ -284,7 +285,7 @@
                   }
                 }
               },
-              "status": "",
+              "status": "Internal Server Error",
               "code": 500,
               "_postman_previewlanguage": "json",
               "header": [
@@ -337,7 +338,7 @@
                   }
                 }
               },
-              "status": "",
+              "status": "Created",
               "code": 201,
               "_postman_previewlanguage": "json",
               "header": [
@@ -390,7 +391,7 @@
                   }
                 }
               },
-              "status": "",
+              "status": "Internal Server Error",
               "code": 500,
               "_postman_previewlanguage": "json",
               "header": [
@@ -438,7 +439,7 @@
                   }
                 }
               },
-              "status": "",
+              "status": "Bad Request",
               "code": 400,
               "_postman_previewlanguage": "json",
               "header": [
@@ -491,7 +492,7 @@
                   }
                 }
               },
-              "status": "",
+              "status": "Bad Request",
               "code": 400,
               "_postman_previewlanguage": "json",
               "header": [
@@ -611,7 +612,7 @@
                   }
                 }
               },
-              "status": "",
+              "status": "Internal Server Error",
               "code": 500,
               "_postman_previewlanguage": "json",
               "header": [
@@ -718,7 +719,7 @@
                   ]
                 }
               },
-              "status": "",
+              "status": "No Content",
               "code": 204,
               "_postman_previewlanguage": "text",
               "header": [],
@@ -753,7 +754,7 @@
                   ]
                 }
               },
-              "status": "",
+              "status": "OK",
               "code": 200,
               "_postman_previewlanguage": "json",
               "header": [
@@ -793,7 +794,7 @@
                   ]
                 }
               },
-              "status": "",
+              "status": "No Content",
               "code": 204,
               "_postman_previewlanguage": "text",
               "header": [],
@@ -823,7 +824,7 @@
                   ]
                 }
               },
-              "status": "",
+              "status": "Bad Request",
               "code": 400,
               "_postman_previewlanguage": "json",
               "header": [
@@ -930,7 +931,7 @@
                   ]
                 }
               },
-              "status": "",
+              "status": "OK",
               "code": 200,
               "_postman_previewlanguage": "json",
               "header": [
@@ -966,7 +967,7 @@
                   ]
                 }
               },
-              "status": "",
+              "status": "Bad Request",
               "code": 400,
               "_postman_previewlanguage": "json",
               "header": [
@@ -1007,7 +1008,7 @@
                   ]
                 }
               },
-              "status": "",
+              "status": "Internal Server Error",
               "code": 500,
               "_postman_previewlanguage": "json",
               "header": [
@@ -1048,7 +1049,7 @@
                   ]
                 }
               },
-              "status": "",
+              "status": "Forbidden",
               "code": 403,
               "_postman_previewlanguage": "json",
               "header": [
@@ -1170,7 +1171,7 @@
                   ]
                 }
               },
-              "status": "",
+              "status": "OK",
               "code": 200,
               "_postman_previewlanguage": "json",
               "header": [
@@ -1210,7 +1211,7 @@
                   ]
                 }
               },
-              "status": "",
+              "status": "OK",
               "code": 200,
               "_postman_previewlanguage": "json",
               "header": [
@@ -1250,7 +1251,7 @@
                   ]
                 }
               },
-              "status": "",
+              "status": "OK",
               "code": 200,
               "_postman_previewlanguage": "json",
               "header": [
@@ -1285,7 +1286,7 @@
                   ]
                 }
               },
-              "status": "",
+              "status": "Bad Request",
               "code": 400,
               "_postman_previewlanguage": "json",
               "header": [
@@ -1325,7 +1326,7 @@
                   ]
                 }
               },
-              "status": "",
+              "status": "Internal Server Error",
               "code": 500,
               "_postman_previewlanguage": "json",
               "header": [
@@ -1365,7 +1366,7 @@
                   ]
                 }
               },
-              "status": "",
+              "status": "Forbidden",
               "code": 403,
               "_postman_previewlanguage": "json",
               "header": [
@@ -1494,7 +1495,7 @@
                   }
                 }
               },
-              "status": "",
+              "status": "Internal Server Error",
               "code": 500,
               "_postman_previewlanguage": "json",
               "header": [
@@ -1608,7 +1609,7 @@
                   }
                 }
               },
-              "status": "",
+              "status": "No Content",
               "code": 204,
               "_postman_previewlanguage": "text",
               "header": [],
@@ -1657,7 +1658,7 @@
                   }
                 }
               },
-              "status": "",
+              "status": "Internal Server Error",
               "code": 500,
               "_postman_previewlanguage": "json",
               "header": [
@@ -1706,7 +1707,7 @@
                   }
                 }
               },
-              "status": "",
+              "status": "Bad Request",
               "code": 400,
               "_postman_previewlanguage": "json",
               "header": [
@@ -1760,7 +1761,7 @@
                   }
                 }
               },
-              "status": "",
+              "status": "Internal Server Error",
               "code": 500,
               "_postman_previewlanguage": "json",
               "header": [
@@ -1814,7 +1815,7 @@
                   }
                 }
               },
-              "status": "",
+              "status": "Forbidden",
               "code": 403,
               "_postman_previewlanguage": "json",
               "header": [
@@ -1868,7 +1869,7 @@
                   }
                 }
               },
-              "status": "",
+              "status": "Bad Request",
               "code": 400,
               "_postman_previewlanguage": "json",
               "header": [
@@ -1984,7 +1985,7 @@
                   }
                 }
               },
-              "status": "",
+              "status": "Internal Server Error",
               "code": 500,
               "_postman_previewlanguage": "json",
               "header": [
@@ -2039,7 +2040,7 @@
                   }
                 }
               },
-              "status": "",
+              "status": "No Content",
               "code": 204,
               "_postman_previewlanguage": "text",
               "header": [],
@@ -2084,7 +2085,7 @@
                   }
                 }
               },
-              "status": "",
+              "status": "Bad Request",
               "code": 400,
               "_postman_previewlanguage": "json",
               "header": [
@@ -2139,7 +2140,7 @@
                   }
                 }
               },
-              "status": "",
+              "status": "Internal Server Error",
               "code": 500,
               "_postman_previewlanguage": "json",
               "header": [
@@ -2194,7 +2195,7 @@
                   }
                 }
               },
-              "status": "",
+              "status": "Forbidden",
               "code": 403,
               "_postman_previewlanguage": "json",
               "header": [
@@ -2249,7 +2250,7 @@
                   }
                 }
               },
-              "status": "",
+              "status": "Bad Request",
               "code": 400,
               "_postman_previewlanguage": "json",
               "header": [
@@ -2376,7 +2377,7 @@
                   ]
                 }
               },
-              "status": "",
+              "status": "OK",
               "code": 200,
               "_postman_previewlanguage": "json",
               "header": [
@@ -2473,7 +2474,7 @@
                   ]
                 }
               },
-              "status": "",
+              "status": "OK",
               "code": 200,
               "_postman_previewlanguage": "json",
               "header": [
@@ -2512,7 +2513,7 @@
                   ]
                 }
               },
-              "status": "",
+              "status": "OK",
               "code": 200,
               "_postman_previewlanguage": "json",
               "header": [
@@ -2546,7 +2547,7 @@
                   ]
                 }
               },
-              "status": "",
+              "status": "Bad Request",
               "code": 400,
               "_postman_previewlanguage": "json",
               "header": [
@@ -2660,7 +2661,7 @@
                   }
                 }
               },
-              "status": "",
+              "status": "No Content",
               "code": 204,
               "_postman_previewlanguage": "text",
               "header": [],
@@ -2704,7 +2705,7 @@
                   }
                 }
               },
-              "status": "",
+              "status": "Bad Request",
               "code": 400,
               "_postman_previewlanguage": "json",
               "header": [
@@ -2758,7 +2759,7 @@
                   }
                 }
               },
-              "status": "",
+              "status": "Internal Server Error",
               "code": 500,
               "_postman_previewlanguage": "json",
               "header": [
@@ -2812,7 +2813,7 @@
                   }
                 }
               },
-              "status": "",
+              "status": "Bad Request",
               "code": 400,
               "_postman_previewlanguage": "json",
               "header": [
@@ -2908,7 +2909,7 @@
                   ]
                 }
               },
-              "status": "",
+              "status": "OK",
               "code": 200,
               "_postman_previewlanguage": "json",
               "header": [
@@ -3035,7 +3036,7 @@
                   ]
                 }
               },
-              "status": "",
+              "status": "OK",
               "code": 200,
               "_postman_previewlanguage": "json",
               "header": [
@@ -3128,7 +3129,7 @@
                   ]
                 }
               },
-              "status": "",
+              "status": "No Content",
               "code": 204,
               "_postman_previewlanguage": "text",
               "header": [],
@@ -3164,7 +3165,7 @@
                   ]
                 }
               },
-              "status": "",
+              "status": "Internal Server Error",
               "code": 500,
               "_postman_previewlanguage": "json",
               "header": [
@@ -3200,7 +3201,7 @@
                   ]
                 }
               },
-              "status": "",
+              "status": "Bad Request",
               "code": 400,
               "_postman_previewlanguage": "json",
               "header": [
@@ -3241,7 +3242,7 @@
                   ]
                 }
               },
-              "status": "",
+              "status": "Internal Server Error",
               "code": 500,
               "_postman_previewlanguage": "json",
               "header": [
@@ -3282,7 +3283,7 @@
                   ]
                 }
               },
-              "status": "",
+              "status": "Forbidden",
               "code": 403,
               "_postman_previewlanguage": "json",
               "header": [
@@ -3368,7 +3369,7 @@
                   ]
                 }
               },
-              "status": "",
+              "status": "No Content",
               "code": 204,
               "_postman_previewlanguage": "text",
               "header": [],
@@ -3452,7 +3453,7 @@
                   ]
                 }
               },
-              "status": "",
+              "status": "Bad Request",
               "code": 400,
               "_postman_previewlanguage": "json",
               "header": [
@@ -3572,7 +3573,7 @@
                   }
                 }
               },
-              "status": "",
+              "status": "Internal Server Error",
               "code": 500,
               "_postman_previewlanguage": "json",
               "header": [
@@ -3692,7 +3693,7 @@
                   }
                 }
               },
-              "status": "",
+              "status": "Internal Server Error",
               "code": 500,
               "_postman_previewlanguage": "json",
               "header": [
@@ -3802,7 +3803,7 @@
                   }
                 }
               },
-              "status": "",
+              "status": "Bad Request",
               "code": 400,
               "_postman_previewlanguage": "json",
               "header": [
@@ -3922,7 +3923,7 @@
                   }
                 }
               },
-              "status": "",
+              "status": "Bad Request",
               "code": 400,
               "_postman_previewlanguage": "json",
               "header": [
@@ -4008,7 +4009,7 @@
                   ]
                 }
               },
-              "status": "",
+              "status": "Bad Request",
               "code": 400,
               "_postman_previewlanguage": "json",
               "header": [
@@ -4104,7 +4105,7 @@
                   ]
                 }
               },
-              "status": "",
+              "status": "Internal Server Error",
               "code": 500,
               "_postman_previewlanguage": "json",
               "header": [
@@ -4200,7 +4201,7 @@
                   ]
                 }
               },
-              "status": "",
+              "status": "Forbidden",
               "code": 403,
               "_postman_previewlanguage": "json",
               "header": [
@@ -4284,7 +4285,7 @@
                   ]
                 }
               },
-              "status": "",
+              "status": "Bad Request",
               "code": 400,
               "_postman_previewlanguage": "json",
               "header": [
@@ -4378,7 +4379,7 @@
                   ]
                 }
               },
-              "status": "",
+              "status": "Internal Server Error",
               "code": 500,
               "_postman_previewlanguage": "json",
               "header": [
@@ -4472,7 +4473,7 @@
                   ]
                 }
               },
-              "status": "",
+              "status": "Forbidden",
               "code": 403,
               "_postman_previewlanguage": "json",
               "header": [
@@ -4586,7 +4587,7 @@
                   }
                 }
               },
-              "status": "",
+              "status": "Bad Request",
               "code": 400,
               "_postman_previewlanguage": "json",
               "header": [
@@ -4710,7 +4711,7 @@
                   }
                 }
               },
-              "status": "",
+              "status": "Internal Server Error",
               "code": 500,
               "_postman_previewlanguage": "json",
               "header": [
@@ -4834,7 +4835,7 @@
                   }
                 }
               },
-              "status": "",
+              "status": "Forbidden",
               "code": 403,
               "_postman_previewlanguage": "json",
               "header": [
@@ -4958,7 +4959,7 @@
                   }
                 }
               },
-              "status": "",
+              "status": "Bad Request",
               "code": 400,
               "_postman_previewlanguage": "json",
               "header": [
@@ -5080,7 +5081,7 @@
                   }
                 }
               },
-              "status": "",
+              "status": "Internal Server Error",
               "code": 500,
               "_postman_previewlanguage": "json",
               "header": [
@@ -5192,7 +5193,7 @@
                   }
                 }
               },
-              "status": "",
+              "status": "Bad Request",
               "code": 400,
               "_postman_previewlanguage": "json",
               "header": [
@@ -5314,7 +5315,7 @@
                   }
                 }
               },
-              "status": "",
+              "status": "Internal Server Error",
               "code": 500,
               "_postman_previewlanguage": "json",
               "header": [
@@ -5436,7 +5437,7 @@
                   }
                 }
               },
-              "status": "",
+              "status": "Forbidden",
               "code": 403,
               "_postman_previewlanguage": "json",
               "header": [
@@ -5558,7 +5559,7 @@
                   }
                 }
               },
-              "status": "",
+              "status": "Bad Request",
               "code": 400,
               "_postman_previewlanguage": "json",
               "header": [
@@ -5640,7 +5641,7 @@
                   ]
                 }
               },
-              "status": "",
+              "status": "Bad Request",
               "code": 400,
               "_postman_previewlanguage": "json",
               "header": [
@@ -5752,7 +5753,7 @@
                   }
                 }
               },
-              "status": "",
+              "status": "Bad Request",
               "code": 400,
               "_postman_previewlanguage": "json",
               "header": [
@@ -5874,7 +5875,7 @@
                   }
                 }
               },
-              "status": "",
+              "status": "Internal Server Error",
               "code": 500,
               "_postman_previewlanguage": "json",
               "header": [
@@ -5996,7 +5997,7 @@
                   }
                 }
               },
-              "status": "",
+              "status": "Bad Request",
               "code": 400,
               "_postman_previewlanguage": "json",
               "header": [
@@ -6092,7 +6093,7 @@
                   ]
                 }
               },
-              "status": "",
+              "status": "Internal Server Error",
               "code": 500,
               "_postman_previewlanguage": "json",
               "header": [
@@ -6178,7 +6179,7 @@
                   ]
                 }
               },
-              "status": "",
+              "status": "Bad Request",
               "code": 400,
               "_postman_previewlanguage": "json",
               "header": [
@@ -6274,7 +6275,7 @@
                   ]
                 }
               },
-              "status": "",
+              "status": "Internal Server Error",
               "code": 500,
               "_postman_previewlanguage": "json",
               "header": [
@@ -6370,7 +6371,7 @@
                   ]
                 }
               },
-              "status": "",
+              "status": "Forbidden",
               "code": 403,
               "_postman_previewlanguage": "json",
               "header": [
