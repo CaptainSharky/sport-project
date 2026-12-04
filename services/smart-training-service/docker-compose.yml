@@ -9,6 +9,12 @@ services:
     ports:
       - "127.0.0.1:5432:5432"
 
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "training_user", "-d", "training_db"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
     volumes:
       - postgres_data:/var/lib/postgresql/data
 volumes:
