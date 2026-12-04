@@ -1,0 +1,73 @@
+databaseChangeLog:
+    - changeSet:
+          id: 003-create-strength-tests
+          author: smart-strength
+          changes:
+              - createTable:
+                    tableName: strength_starts
+                    columns:
+                        - column:
+                              name: id
+                              type: UUID
+                              constraints:
+                                  primaryKey: true
+                                  nullable: false
+
+                        - column:
+                              name: training_cycle_id
+                              type: UUID
+                              constraints:
+                                  nullable: false
+
+                        - column:
+                              name: exercise_id
+                              type: BIGINT
+                              constraints:
+                                  nullable: false
+
+                        - column:
+                              name: weight
+                              type: NUMERIC(8,2)
+                              constraints:
+                                  nullable: true
+
+                        - column:
+                              name: repetitions
+                              type: INTEGER
+                              constraints:
+                                  nullable: false
+
+              - addForeignKeyConstraint:
+                    baseTableName: strength_starts
+                    baseColumnNames: training_cycle_id
+                    referencedTableName: training_cycles
+                    referencedColumnNames: id
+                    constraintName: fk_strength_starts_training_cycle_id
+
+              - addForeignKeyConstraint:
+                    baseTableName: strength_starts
+                    baseColumnNames: exercise_id
+                    referencedTableName: exercises
+                    referencedColumnNames: id
+                    constraintName: fk_strength_starts_exercise_id
+
+              - addUniqueConstraint:
+                    tableName: strength_starts
+                    columnNames: training_cycle_id, exercise_id
+                    constraintName: uq_strength_starts_cycle_exercise
+
+              - createIndex:
+                    tableName: strength_starts
+                    indexName: idx_strength_starts_exercise_id
+                    columns:
+                        - column:
+                              name: exercise_id
+
+              - sql:
+                    sql: >
+                        ALTER TABLE strength_starts
+                        ADD CONSTRAINT ck_strength_starts_values
+                        CHECK (
+                          (weight IS NULL OR weight >= 0)
+                          AND repetitions > 0
+                        )
