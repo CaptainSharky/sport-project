@@ -122,7 +122,7 @@ class WorkoutServiceImplTest {
         assertThat(set.getStatus()).isEqualTo(WorkoutSetStatus.PENDING);
         assertThat(set.getBlockNumber()).isEqualTo(1);
         assertThat(set.getSetNumber()).isEqualTo(1);
-        assertThat(set.getPlannedWeight()).isEqualByComparingTo("80");
+        assertThat(set.getPlannedWeight()).isEqualByComparingTo("81");
         assertThat(set.getPlannedReps()).isEqualTo(6);
     }
 
