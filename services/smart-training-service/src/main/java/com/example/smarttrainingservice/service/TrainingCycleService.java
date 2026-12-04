@@ -2,7 +2,6 @@ package com.example.smarttrainingservice.service;
 
 import com.example.smarttrainingservice.dto.CreateTrainingCycleRequest;
 import com.example.smarttrainingservice.dto.CreateTrainingCycleResponse;
-import com.example.smarttrainingservice.entity.TrainingCycle;
 
 import java.util.Optional;
 import java.util.UUID;
