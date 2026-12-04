@@ -1,0 +1,17 @@
+databaseChangeLog:
+  - include:
+      file: db/changelog/changes/001-create-exercises.yaml
+  - include:
+      file: db/changelog/changes/002-create-training-cycles.yaml
+  - include:
+      file: db/changelog/changes/003-create-strength-starts.yaml
+  - include:
+      file: db/changelog/changes/004-create-workouts.yaml
+  - include:
+      file: db/changelog/changes/005-create-workout-exercises.yaml
+  - include:
+      file: db/changelog/changes/006-create-workout-sets.yaml
+  - include:
+      file: db/changelog/changes/007-create-rounding-settings.yaml
+  - include:
+      file: db/changelog/changes/008-fill-exercises.yaml

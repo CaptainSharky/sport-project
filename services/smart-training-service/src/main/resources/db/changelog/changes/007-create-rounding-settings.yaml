@@ -1,0 +1,41 @@
+databaseChangeLog:
+- changeSet:
+    id: 007-create-rounding-settings
+    author: smart-strength
+    changes:
+    - createTable:
+        tableName: rounding_settings
+        columns:
+        - column:
+            name: id
+            type: uuid
+            constraints:
+              primaryKey: true
+              nullable: false
+        - column:
+            name: user_id
+            type: UUID
+            constraints:
+              nullable: false
+        - column:
+            name: exercise_id
+            type: BIGINT
+            constraints:
+              nullable: false
+        - column:
+            name: rounding_step
+            type: NUMERIC(6,2)
+            constraints:
+              nullable: false
+    - addForeignKeyConstraint:
+        baseTableName: rounding_settings
+        baseColumnNames: exercise_id
+        referencedTableName: exercises
+        referencedColumnNames: id
+        constraintName: fk_rounding_settings_exercise_id
+    - addUniqueConstraint:
+        tableName: rounding_settings
+        columnNames: user_id, exercise_id
+        constraintName: uq_rounding_user_exercise
+    - sql:
+          sql: ALTER TABLE rounding_settings ADD CONSTRAINT ck_rounding_step CHECK (rounding_step > 0)
