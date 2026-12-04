@@ -1,0 +1,103 @@
+name: Backend CI
+
+on:
+  pull_request:
+    branches: [main, develop]
+  push:
+    branches: [main, develop]
+    paths:
+      - 'services/smart-training-service/**'
+      - '.github/workflows/backend-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend-ci:
+    name: Backend checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: services/smart-training-service
+
+    steps:
+      - name: Checkout repository
+        id: checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: services/smart-training-service/pom.xml
+
+      - name: Validate project
+        run: |
+          test -x mvnw
+          test -f mvnw.cmd
+          test -f .mvn/wrapper/maven-wrapper.properties
+          test -f pom.xml
+          test -f checkstyle.xml
+          docker info --format '{{.ServerVersion}}'
+
+      - name: Checkstyle, run tests and build
+        run: ./mvnw --batch-mode --no-transfer-progress clean verify
+
+      - name: Identify executable JAR
+        id: jar
+        run: |
+          mapfile -t jars < <(find target -maxdepth 1 -type f -name 'smart-training-service-*.jar')
+          if [[ ${#jars[@]} -ne 1 ]]; then
+            echo '::error::Expected exactly one Spring Boot JAR in target'
+            exit 1
+          fi
+          manifest=$(unzip -p "${jars[0]}" META-INF/MANIFEST.MF)
+          grep -q '^Main-Class: org.springframework.boot.loader.launch.JarLauncher' <<< "$manifest"
+          grep -q '^Start-Class: ' <<< "$manifest"
+          echo "path=services/smart-training-service/${jars[0]}" >> "$GITHUB_OUTPUT"
+          echo "name=smart-training-service-$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "bytes=$(stat -c %s "${jars[0]}")" >> "$GITHUB_OUTPUT"
+
+      - name: Upload test and Checkstyle reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: backend-test-reports
+          path: |
+            services/smart-training-service/target/surefire-reports/
+            services/smart-training-service/target/failsafe-reports/
+            services/smart-training-service/target/checkstyle-result.xml
+          if-no-files-found: ignore
+
+      - name: Upload coverage report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: backend-jacoco-report
+          path: services/smart-training-service/target/site/jacoco/
+          if-no-files-found: ignore
+
+      - name: Upload build artifact
+        id: upload
+        uses: actions/upload-artifact@v6
+        with:
+          name: ${{ steps.jar.outputs.name }}
+          path: ${{ steps.jar.outputs.path }}
+          if-no-files-found: error
+          compression-level: 0
+
+      - name: Generate coverage and build summary
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        env:
+          BUILD_ARTIFACT_NAME: ${{ steps.jar.outputs.name }}
+          BUILD_ARTIFACT_PATH: ${{ steps.jar.outputs.path }}
+          BUILD_ARTIFACT_BYTES: ${{ steps.jar.outputs.bytes }}
+          BUILD_ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+        run: python3 scripts/ci-summary.py >> "$GITHUB_STEP_SUMMARY"

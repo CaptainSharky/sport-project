@@ -1,0 +1,80 @@
+databaseChangeLog:
+- changeSet:
+    id: 006-create-workout-sets
+    author: smart-strength
+    changes:
+    - createTable:
+        tableName: workout_sets
+        columns:
+        - column:
+            name: id
+            type: uuid
+            constraints:
+              primaryKey: true
+              nullable: false
+        - column:
+            name: workout_exercise_id
+            type: uuid
+            constraints:
+              nullable: false
+        - column:
+            name: block_number
+            type: INTEGER
+            constraints:
+              nullable: false
+        - column:
+            name: set_number
+            type: INTEGER
+            constraints:
+              nullable: false
+        - column:
+            name: planned_weight
+            type: NUMERIC(8,2)
+        - column:
+            name: planned_weight_text
+            type: VARCHAR(40)
+        - column:
+            name: planned_reps
+            type: INTEGER
+        - column:
+            name: planned_reps_text
+            type: VARCHAR(40)
+        - column:
+            name: actual_weight
+            type: NUMERIC(8,2)
+        - column:
+            name: actual_reps
+            type: INTEGER
+        - column:
+            name: status
+            type: VARCHAR(30)
+            constraints:
+              nullable: false
+        - column:
+            name: completed_at
+            type: TIMESTAMP WITH TIME ZONE
+    - addForeignKeyConstraint:
+        baseTableName: workout_sets
+        baseColumnNames: workout_exercise_id
+        referencedTableName: workout_exercises
+        referencedColumnNames: id
+        constraintName: fk_workout_sets_workout_exercise_id
+    - addUniqueConstraint:
+        tableName: workout_sets
+        columnNames: workout_exercise_id, set_number
+        constraintName: uq_sets_exercise_number
+    - sql:
+        sql: ALTER TABLE workout_sets ADD CONSTRAINT ck_sets_numbers CHECK (block_number IN (1, 2) AND set_number
+          > 0 AND (planned_weight IS NULL OR planned_weight >= 0) AND (actual_weight IS NULL OR actual_weight >=
+          0) AND (planned_reps IS NULL OR planned_reps > 0) AND (actual_reps IS NULL OR actual_reps > 0))
+    - sql:
+        sql: ALTER TABLE workout_sets ADD CONSTRAINT ck_sets_status CHECK (status IN ('PENDING','COMPLETED','SKIPPED'))
+    - sql:
+        sql: ALTER TABLE workout_sets ADD CONSTRAINT ck_sets_planned_reps_exclusive CHECK (planned_reps IS NULL
+          OR planned_reps_text IS NULL)
+    - sql:
+        sql: ALTER TABLE workout_sets ADD CONSTRAINT ck_sets_planned_weight_exclusive CHECK (planned_weight IS NULL
+          OR planned_weight_text IS NULL)
+    - sql:
+        sql: ALTER TABLE workout_sets ADD CONSTRAINT ck_sets_completed CHECK (status <> 'COMPLETED' OR (actual_reps
+          IS NOT NULL AND completed_at IS NOT NULL))

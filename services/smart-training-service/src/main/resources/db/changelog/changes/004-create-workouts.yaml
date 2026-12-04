@@ -1,0 +1,55 @@
+databaseChangeLog:
+- changeSet:
+    id: 004-create-workouts
+    author: smart-strength
+    changes:
+    - createTable:
+        tableName: workouts
+        columns:
+        - column:
+            name: id
+            type: uuid
+            constraints:
+              primaryKey: true
+              nullable: false
+        - column:
+            name: training_cycle_id
+            type: uuid
+            constraints:
+              nullable: false
+        - column:
+            name: week_number
+            type: INTEGER
+            constraints:
+              nullable: false
+        - column:
+            name: day_number
+            type: INTEGER
+            constraints:
+              nullable: false
+        - column:
+            name: status
+            type: VARCHAR(30)
+            constraints:
+              nullable: false
+        - column:
+            name: started_at
+            type: TIMESTAMP WITH TIME ZONE
+        - column:
+            name: completed_at
+            type: TIMESTAMP WITH TIME ZONE
+    - addForeignKeyConstraint:
+        baseTableName: workouts
+        baseColumnNames: training_cycle_id
+        referencedTableName: training_cycles
+        referencedColumnNames: id
+        constraintName: fk_workouts_training_cycle_id
+    - addUniqueConstraint:
+        tableName: workouts
+        columnNames: training_cycle_id, week_number, day_number
+        constraintName: uq_workouts_cycle_week_day
+    - sql:
+        sql: ALTER TABLE workouts ADD CONSTRAINT ck_workouts_week_day CHECK (week_number BETWEEN 1 AND 9 AND day_number
+          BETWEEN 1 AND 3)
+    - sql:
+        sql: ALTER TABLE workouts ADD CONSTRAINT ck_workouts_status CHECK (status IN ('PLANNED','IN_PROGRESS','COMPLETED','SKIPPED'))

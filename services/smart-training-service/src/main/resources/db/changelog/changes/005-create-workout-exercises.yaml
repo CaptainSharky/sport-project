@@ -1,0 +1,61 @@
+databaseChangeLog:
+- changeSet:
+    id: 005-create-workout-exercises
+    author: smart-strength
+    changes:
+    - createTable:
+        tableName: workout_exercises
+        columns:
+        - column:
+            name: id
+            type: uuid
+            constraints:
+              primaryKey: true
+              nullable: false
+        - column:
+            name: workout_id
+            type: uuid
+            constraints:
+              nullable: false
+        - column:
+            name: exercise_id
+            type: BIGINT
+            constraints:
+              nullable: false
+        - column:
+            name: position
+            type: INTEGER
+            constraints:
+              nullable: false
+        - column:
+            name: status
+            type: VARCHAR(30)
+            constraints:
+              nullable: false
+        - column:
+              name: checkpoint_rpe
+              type: NUMERIC(3,1)
+    - addForeignKeyConstraint:
+        baseTableName: workout_exercises
+        baseColumnNames: workout_id
+        referencedTableName: workouts
+        referencedColumnNames: id
+        constraintName: fk_workout_exercises_workout_id
+    - addForeignKeyConstraint:
+        baseTableName: workout_exercises
+        baseColumnNames: exercise_id
+        referencedTableName: exercises
+        referencedColumnNames: id
+        constraintName: fk_workout_exercises_exercise_id
+    - addUniqueConstraint:
+        tableName: workout_exercises
+        columnNames: workout_id, position
+        constraintName: uq_workout_exercises_position
+    - createIndex:
+        tableName: workout_exercises
+        indexName: idx_workout_exercises_exercise_id
+        columns:
+        - column:
+            name: exercise_id
+    - sql:
+        sql: ALTER TABLE workout_exercises ADD CONSTRAINT ck_workout_exercises_position CHECK (position > 0)

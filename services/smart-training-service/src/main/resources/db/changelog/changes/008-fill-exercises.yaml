@@ -1,0 +1,104 @@
+databaseChangeLog:
+  - changeSet:
+      id: 008-fill-exercises
+      author: smart-strength
+      changes:
+        - insert:
+            tableName: exercises
+            columns:
+              - column:
+                  name: name
+                  value: "Жим штанги лёжа"
+              - column:
+                  name: sort_order
+                  valueNumeric: 1
+        - insert:
+            tableName: exercises
+            columns:
+              - column:
+                  name: name
+                  value: "Подтягивания (собственный вес)"
+              - column:
+                  name: sort_order
+                  valueNumeric: 2
+        - insert:
+            tableName: exercises
+            columns:
+              - column:
+                  name: name
+                  value: "Жим платформы ногами"
+              - column:
+                  name: sort_order
+                  valueNumeric: 3
+        - insert:
+            tableName: exercises
+            columns:
+              - column:
+                  name: name
+                  value: "Махи с гантелями в стороны"
+              - column:
+                  name: sort_order
+                  valueNumeric: 4
+        - insert:
+            tableName: exercises
+            columns:
+              - column:
+                  name: name
+                  value: "Ягодичный мост"
+              - column:
+                  name: sort_order
+                  valueNumeric: 5
+        - insert:
+            tableName: exercises
+            columns:
+              - column:
+                  name: name
+                  value: "Подъём штанги на бицепс"
+              - column:
+                  name: sort_order
+                  valueNumeric: 6
+        - insert:
+            tableName: exercises
+            columns:
+              - column:
+                  name: name
+                  value: "Разгибания рук на блоке"
+              - column:
+                  name: sort_order
+                  valueNumeric: 7
+        - insert:
+            tableName: exercises
+            columns:
+              - column:
+                  name: name
+                  value: "Приседания в колодец"
+              - column:
+                  name: sort_order
+                  valueNumeric: 8
+        - insert:
+            tableName: exercises
+            columns:
+              - column:
+                  name: name
+                  value: "Жим гантелей сидя"
+              - column:
+                  name: sort_order
+                  valueNumeric: 9
+        - insert:
+            tableName: exercises
+            columns:
+              - column:
+                  name: name
+                  value: "Тяга штанги в наклоне"
+              - column:
+                  name: sort_order
+                  valueNumeric: 10
+        - insert:
+            tableName: exercises
+            columns:
+              - column:
+                  name: name
+                  value: "Сгибания ног"
+              - column:
+                  name: sort_order
+                  valueNumeric: 11

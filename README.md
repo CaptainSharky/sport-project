@@ -29,13 +29,15 @@ sport-project/
 │   ├── telegram-mini-app/
 │   └── telegram-bot/
 ├── services/
-│   └── api/
+│   └── smart-training-service/
 ├── packages/
 │   └── shared-types/
 ├── infrastructure/
 ├── docs/
 └── README.md
 ```
+
+[Smart Training Service](services/smart-training-service/README.md) — Java-сервис расчёта тренировочных программ.
 
 ## Командная разработка
 
