@@ -1,4 +1,3 @@
-
 import { useState } from 'react';
 import {
   Navigate,
@@ -16,70 +15,33 @@ import { AppIcon } from '../../../shared/ui/AppIcon';
 import { PrimaryButton } from '../../../shared/ui/PrimaryButton';
 import { WorkoutShell } from '../../../shared/ui/WorkoutShell';
 
-import { getWorkoutExercises } from '../model/workoutData';
+import { exerciseStage, orderedSets, TEST_BLOCK } from '../model/workoutFlow';
+import { useAction } from '../../../shared/api/useAction';
+import { RequestStatus } from '../../../shared/ui/RequestStatus';
 import { useWorkout } from '../model/WorkoutContext';
 
 export function ExerciseRpePage() {
   const navigate = useNavigate();
+  const { exerciseId } = useParams();
+  const { workout, saveRpe } = useWorkout();
+  const [rpe, setRpe] = useState(8);
+  const action = useAction();
+  const exercise = workout.exercises.find(item => item.id === exerciseId);
+  const basePath = `/workout/${workout.id}/exercise/${exerciseId}`;
 
-  const { day: dayParam, id: idParam } = useParams();
-
-  const day = Number(dayParam);
-  const exerciseId = Number(idParam);
-
-    const {
-    selectedWeek,
-    activeDay,
-    exerciseTests,
-    saveRpe,
-    saved,
-    hasExerciseRpe,
-    } = useWorkout();
-
-  const exercise = getWorkoutExercises(day).find(
-    (item) => item.id === exerciseId
-  );
-
-  const test = exerciseTests[exerciseId];
-  const testSet = test?.testSet;
-
-  const [rpe, setRpe] = useState<number>(
-    test?.rpe ?? 8
-  );
-
-  const basePath =
-    `/workout/${day}/exercise/${exerciseId}`;
-
-  const workingStarted =
-    (saved[exerciseId]?.length ?? 0) > 0;
+  if (workout.status !== 'IN_PROGRESS') return <Navigate to={`/workout/${workout.id}/plan`} replace />;
+  if (!exercise) return <Navigate to={`/workout/${workout.id}/active`} replace />;
+  const stage = exerciseStage(exercise);
+  if (stage !== 'rpe' && !action.busy) return <Navigate to={stage === 'test' ? `${basePath}/test` : basePath} replace />;
+  const tests = orderedSets(exercise).filter(set => set.blockNumber === TEST_BLOCK);
+  const currentExerciseId = exercise.id;
 
   function handleSave() {
-    if (!testSet || workingStarted) return;
-
-    saveRpe(exerciseId, rpe);
-
-    navigate(basePath);
+    void action.run(async () => {
+      await saveRpe(currentExerciseId, rpe);
+      navigate(basePath, { replace: true });
+    });
   }
-
-  if (!exercise || !testSet || activeDay !== day) {
-    return (
-      <WorkoutShell>
-        <Typography sx={{ mb: 2 }}>
-          Сначала выполни тестовый подход.
-        </Typography>
-
-        <PrimaryButton
-          onClick={() => navigate(`${basePath}/test`)}
-        >
-          Вернуться к тестовой части
-        </PrimaryButton>
-      </WorkoutShell>
-    );
-  }
-
-  if (hasExerciseRpe(exerciseId)) {
-    return <Navigate to={basePath} replace />;
-    }
 
   return (
     <WorkoutShell>
@@ -107,7 +69,7 @@ export function ExerciseRpePage() {
         />
 
         <Typography sx={{ fontSize: 11 }}>
-          НЕДЕЛЯ {selectedWeek} · ДЕНЬ {day}
+          НЕДЕЛЯ {workout.weekNumber} · ДЕНЬ {workout.dayNumber}
         </Typography>
       </Box>
 
@@ -166,7 +128,7 @@ export function ExerciseRpePage() {
         }}
       >
         Тестовые подходы упражнения
-        «{exercise.name}» завершены.
+        «{exercise.exerciseName}» завершены.
         Оцени их сложность.
       </Typography>
 
@@ -197,28 +159,12 @@ export function ExerciseRpePage() {
           </Typography>
         </Box>
 
-        <Box
-          sx={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-          }}
-        >
-          <Typography
-            sx={{
-              fontSize: 11,
-              color: 'text.secondary',
-            }}
-          >
-            Подход 1
-          </Typography>
-
-          <Typography sx={{ fontSize: 11 }}>
-            {exercise.requiresWeight !== false
-              ? `${testSet.weight} кг × ${testSet.reps}`
-              : `${testSet.reps} повторений`}
-          </Typography>
-        </Box>
+        {tests.map(set => (
+          <Box key={set.id} sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <Typography sx={{ color: 'text.secondary', fontSize: 11 }}>Подход {set.setNumber}</Typography>
+            <Typography sx={{ fontSize: 11 }}>{set.actualWeight === null ? 'Свой вес' : `${set.actualWeight} кг`} × {set.actualReps}</Typography>
+          </Box>
+        ))}
       </Box>
 
       <Box
@@ -261,8 +207,8 @@ export function ExerciseRpePage() {
           value={rpe}
           min={6}
           max={10}
-          step={0.5}
-          disabled={workingStarted}
+          step={0.1}
+          disabled={action.busy}
           aria-label="Оценка сложности RPE"
           onChange={(_, value) => {
             if (typeof value === 'number') {
@@ -319,12 +265,8 @@ export function ExerciseRpePage() {
           </Typography>
         </Box>
 
-        <PrimaryButton
-          onClick={
-            workingStarted
-              ? () => navigate(basePath)
-              : handleSave
-          }
+        <RequestStatus error={action.error} />
+        <PrimaryButton disabled={action.busy} onClick={handleSave}
           endIcon={
             <AppIcon
               name="arrow-right"
@@ -333,9 +275,7 @@ export function ExerciseRpePage() {
             />
           }
         >
-          {workingStarted
-            ? 'Вернуться к рабочим подходам'
-            : 'Сохранить RPE и рассчитать подходы'}
+          {action.busy ? 'Рассчитываем подходы…' : 'Сохранить RPE и рассчитать подходы'}
         </PrimaryButton>
       </Box>
     </WorkoutShell>

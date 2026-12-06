@@ -1,13 +1,17 @@
-import { Box, Typography } from '@mui/material';
+import { Box, Button, Typography } from '@mui/material';
+import { Link } from 'react-router-dom';
+import { useAccountProfile } from '../../../app/SessionGate';
+import { useTraining } from '../../program/model/TrainingContext';
+import { programProgress } from '../../program/model/trainingOverview';
+import { RequestStatus } from '../../../shared/ui/RequestStatus';
 
 import { AppIcon } from '../../../shared/ui/AppIcon';
 import { WorkoutShell } from '../../../shared/ui/WorkoutShell';
-import { useWorkout } from '../../workout/model/WorkoutContext';
-import { useProfile } from '../model/useProfile';
 
 type ProfileMenuItemProps = {
   title: string;
   icon: 'strength' | 'settings' | 'history';
+  to?: string;
 };
 
 function ProfileMenuIcon({
@@ -59,11 +63,17 @@ function ProfileMenuIcon({
 function ProfileMenuItem({
   title,
   icon,
+  to,
 }: ProfileMenuItemProps) {
   return (
-    <Box
+    <Button
+      component={Link}
+      to={to ?? '/profile'}
+      disabled={!to}
       sx={{
         display: 'flex',
+        textAlign: 'left',
+        color: 'text.primary',
         alignItems: 'center',
         gap: 1.5,
         minHeight: 52,
@@ -92,32 +102,18 @@ function ProfileMenuItem({
         name="chevron-right"
         size={18}
       />
-    </Box>
+    </Button>
   );
 }
 
 export function ProfilePage() {
-  const { selectedWeek } = useWorkout();
-
-  const {
-    profile,
-    isLoading,
-    error,
-    isDemoMode,
-  } = useProfile();
-
-  const profileName = isLoading
-    ? 'Загрузка...'
-    : error
-      ? 'Профиль недоступен'
-      : isDemoMode
-        ? 'Спортсмен'
-        : profile?.displayName ?? 'Пользователь';
-
-  const avatarUrl = profile?.avatarUrl;
-
-  // Временные данные до подключения Workout API.
-  const programDuration = 9;
+  const profile = useAccountProfile();
+  const overview = useTraining();
+  const active = overview.data?.stage === 'active' ? overview.data : undefined;
+  const progress = active && programProgress(active.program.workouts);
+  const selectedWeek = progress?.next?.weekNumber ?? progress?.weeks.at(-1);
+  const avatarUrl = profile.avatarUrl;
+  const profileName = profile.displayName;
 
   return (
     <WorkoutShell>
@@ -187,17 +183,6 @@ export function ProfilePage() {
             {profileName}
           </Typography>
 
-          {error && (
-            <Typography
-              sx={{
-                fontSize: 12,
-                color: 'error.main',
-                mt: 0.5,
-              }}
-            >
-              {error}
-            </Typography>
-          )}
         </Box>
       </Box>
 
@@ -212,8 +197,9 @@ export function ProfilePage() {
         ПРОГРАММА
       </Typography>
 
-      {/* Информация о программе */}
-      <Box
+      <RequestStatus {...overview} />
+      {overview.data && !active && <Typography sx={{ color: 'text.secondary', mb: 2 }}>Активной программы нет.</Typography>}
+      {progress && <Box
         sx={{
           bgcolor: 'background.paper',
           borderRadius: '20px',
@@ -246,7 +232,7 @@ export function ProfilePage() {
               fontWeight: 600,
             }}
           >
-            {programDuration} недель
+            {progress.weeks.length} недель
           </Typography>
         </Box>
 
@@ -274,25 +260,28 @@ export function ProfilePage() {
               color: 'primary.main',
             }}
           >
-            {selectedWeek}
+            {selectedWeek ?? '—'}
           </Typography>
         </Box>
-      </Box>
+      </Box>}
 
       {/* Настройки профиля */}
       <ProfileMenuItem
         title="Изменить силовые показатели"
         icon="strength"
+        to={active ? '/profile/strength' : undefined}
       />
 
       <ProfileMenuItem
         title="Округление рабочих весов"
         icon="settings"
+        to="/profile/rounding"
       />
 
       <ProfileMenuItem
         title="История тренировок"
         icon="history"
+        to="/profile/history"
       />
     </WorkoutShell>
   );

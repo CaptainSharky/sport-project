@@ -19,7 +19,10 @@ type IconName =
   | 'history'
   | 'progress-icon'
   | 'plus'
-  | 'minus';
+  | 'minus'
+  | 'trophy'
+  | 'leaf'
+  | 'refresh-cw';
 
 interface AppIconProps {
   name: IconName;

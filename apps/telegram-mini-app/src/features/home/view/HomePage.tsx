@@ -6,13 +6,29 @@ import { AppIcon } from '../../../shared/ui/AppIcon';
 import { AppHeader } from '../../../shared/ui/AppHeader';
 import { PrimaryButton } from '../../../shared/ui/PrimaryButton';
 import { BottomNav } from '../../../shared/ui/BottomNav';
-import { mockHomeProgram } from '../model/homeData';
-import { useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
+import { WorkoutShell } from '../../../shared/ui/WorkoutShell';
+import { RequestStatus } from '../../../shared/ui/RequestStatus';
+import { useTraining } from '../../program/model/TrainingContext';
+import { programProgress } from '../../program/model/trainingOverview';
+import type { TrainingProgram, WorkoutSummary } from '../../../shared/api/trainingTypes';
+import { useApiResource } from '../../../shared/api/useApiResource';
+import { trainingApi } from '../../../shared/api/trainingApi';
 
 export function HomePage() {
-  const program = mockHomeProgram;
-  const exercises = program.nextWorkout.exercises;
+  const overview = useTraining();
+  if (!overview.data) return <WorkoutShell><RequestStatus {...overview} /></WorkoutShell>;
+  if (overview.data.stage === 'new') return <Navigate to="/setup" replace />;
+  if (overview.data.stage === 'completed') return <Navigate to={`/cycle/${overview.data.results.cycleId}/complete`} replace />;
+  if (overview.data.stage === 'unavailable') {
+    return <WorkoutShell><RequestStatus error="Активная программа отсутствует. Завершённый цикл пока не найден." retry={overview.retry} /></WorkoutShell>;
+  }
+  return <ActiveHome program={overview.data.program} cycleNumber={overview.data.cycle.cycleNumber} />;
+}
+
+function ActiveHome({ program, cycleNumber }: { program: TrainingProgram; cycleNumber: number }) {
   const navigate = useNavigate();
+  const { next, weeks, completedWeeks } = programProgress(program.workouts);
 
   return (
     <Box
@@ -86,7 +102,7 @@ export function HomePage() {
               mb: 0.5,
             }}
           >
-            {program.title.toUpperCase()}
+            ЦИКЛ {cycleNumber}
           </Typography>
 
           <Typography
@@ -96,7 +112,7 @@ export function HomePage() {
               lineHeight: 1.3,
             }}
           >
-            Неделя {program.currentWeek} из {program.totalWeeks}
+            Неделя {next?.weekNumber ?? weeks.at(-1) ?? '—'} из {weeks.length}
           </Typography>
 
           <Box
@@ -106,18 +122,16 @@ export function HomePage() {
               my: 1,
             }}
           >
-            {Array.from(
-              { length: program.totalWeeks },
-              (_, index) => (
+            {weeks.map(week => (
                 <Box
-                  key={index}
+                  key={week}
                   sx={{
                     flex: 1,
                     minWidth: 0,
                     height: 6,
                     borderRadius: 8,
                     bgcolor:
-                      index < program.completedWeeks
+                      completedWeeks.includes(week)
                       ? 'primary.main'
                       : '#405052',
                   }}
@@ -150,128 +164,14 @@ export function HomePage() {
                 color: 'primary.main',
               }}
             >
-              {program.completedWeeks} / {program.totalWeeks}
+              {completedWeeks.length} / {weeks.length}
             </Typography>
           </Box>
         </Box>
 
-        {/* Ближайшая тренировка */}
-        <Box
-          sx={{
-            bgcolor: '#273E30',
-            borderRadius: '22px',
-            p: 2,
-            mb: 1.5,
-          }}
-        >
-          <Box
-            sx={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              mb: 1,
-            }}
-          >
-            <Typography
-              sx={{
-                fontSize: 12,
-                color: 'primary.main',
-              }}
-            >
-              БЛИЖАЙШАЯ ТРЕНИРОВКА
-            </Typography>
-
-            <AppIcon name="calendar-check" size={29} />
-          </Box>
-
-          <Box
-            sx={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 1,
-              pb: 1,
-              mb: 1,
-              borderBottom: '1px solid #405746',
-            }}
-          >
-            <Typography
-              sx={{
-                fontSize: 16,
-                fontWeight: 700,
-              }}
-            >
-              День {program.nextWorkout.day}
-            </Typography>
-
-            <Typography
-              sx={{
-                fontSize: 14,
-                color: 'text.secondary',
-              }}
-            >
-              {exercises.length} упражнений
-            </Typography>
-          </Box>
-
-          {/* Упражнения */}
-          <Box
-            sx={{
-              display: 'grid',
-              gap: 0.75,
-              mb: 1.5,
-            }}
-          >
-            {exercises.map((exercise, index) => (
-              <Box
-                key={`${index}-${exercise}`}
-                sx={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 1.5,
-                  minHeight: 26,
-                }}
-              >
-                <Box
-                  sx={{
-                    width: 24,
-                    height: 24,
-                    borderRadius: '50%',
-                    bgcolor: '#405D35',
-                    color: 'primary.main',
-                    display: 'grid',
-                    placeItems: 'center',
-                    flexShrink: 0,
-                    fontSize: 13,
-                  }}
-                >
-                  {index + 1}
-                </Box>
-
-                <Typography
-                  sx={{
-                    fontSize: 14,
-                    lineHeight: 1.35,
-                  }}
-                >
-                  {exercise}
-                </Typography>
-              </Box>
-            ))}
-          </Box>
-          <PrimaryButton
-            onClick={() => navigate(`/workout/${program.nextWorkout.day}/plan`)}
-            endIcon={
-              <AppIcon
-                name="arrow-right"
-                size={16}
-                dark
-              />
-            }
-          >
-            Открыть тренировку
-          </PrimaryButton>
-        </Box>
+        {next
+          ? <UpcomingWorkout key={next.workoutId} next={next} />
+          : <Typography sx={{ color: 'text.secondary', mb: 2 }}>Предстоящих тренировок пока нет.</Typography>}
 
         {/* Моя программа */}
         <Box
@@ -340,5 +240,131 @@ export function HomePage() {
 
       <BottomNav />
     </Box>
+  );
+}
+
+function UpcomingWorkout({ next }: { next: WorkoutSummary }) {
+  const navigate = useNavigate();
+  const details = useApiResource(next.workoutId, signal => trainingApi.workout(next.workoutId, signal));
+  const exercises = details.data?.exercises.map(exercise => exercise.exerciseName) ?? [];
+  const inProgress = next.status === 'IN_PROGRESS';
+  return (
+        <Box
+          sx={{
+            bgcolor: '#273E30',
+            borderRadius: '22px',
+            p: 2,
+            mb: 1.5,
+          }}
+        >
+          <Box
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              mb: 1,
+            }}
+          >
+            <Typography
+              sx={{
+                fontSize: 12,
+                color: 'primary.main',
+              }}
+            >
+              БЛИЖАЙШАЯ ТРЕНИРОВКА
+            </Typography>
+
+            <AppIcon name="calendar-check" size={29} />
+          </Box>
+
+          <Box
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 1,
+              pb: 1,
+              mb: 1,
+              borderBottom: '1px solid #405746',
+            }}
+          >
+            <Typography
+              sx={{
+                fontSize: 16,
+                fontWeight: 700,
+              }}
+            >
+              День {next.dayNumber}
+            </Typography>
+
+            <Typography
+              sx={{
+                fontSize: 14,
+                color: 'text.secondary',
+              }}
+            >
+              {next.exerciseCount} упражнений
+            </Typography>
+          </Box>
+
+          <RequestStatus {...details} />
+          <Box
+            sx={{
+              display: 'grid',
+              gap: 0.75,
+              mb: 1.5,
+            }}
+          >
+            {exercises.map((exercise, index) => (
+              <Box
+                key={`${index}-${exercise}`}
+                sx={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 1.5,
+                  minHeight: 26,
+                }}
+              >
+                <Box
+                  sx={{
+                    width: 24,
+                    height: 24,
+                    borderRadius: '50%',
+                    bgcolor: '#405D35',
+                    color: 'primary.main',
+                    display: 'grid',
+                    placeItems: 'center',
+                    flexShrink: 0,
+                    fontSize: 13,
+                  }}
+                >
+                  {index + 1}
+                </Box>
+
+                <Typography
+                  sx={{
+                    fontSize: 14,
+                    lineHeight: 1.35,
+                  }}
+                >
+                  {exercise}
+                </Typography>
+              </Box>
+            ))}
+          </Box>
+          <PrimaryButton
+            onClick={() => navigate(`/workout/${next.workoutId}/${inProgress ? 'active' : 'plan'}`)}
+            endIcon={
+              <AppIcon
+                name="arrow-right"
+                size={16}
+                dark
+              />
+            }
+          >
+            {inProgress ? 'Продолжить тренировку' : 'Открыть тренировку'}
+          </PrimaryButton>
+        </Box>
+
   );
 }

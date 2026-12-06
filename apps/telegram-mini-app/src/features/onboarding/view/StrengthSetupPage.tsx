@@ -1,44 +1,31 @@
-const SKIP_VALIDATION_IN_DEV = import.meta.env.DEV;
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
+import { trainingApi } from '../../../shared/api/trainingApi';
+import type { Exercise, StrengthRecommendation, StrengthStart, StrengthStartInput } from '../../../shared/api/trainingTypes';
+import { useApiResource } from '../../../shared/api/useApiResource';
+import { useAction } from '../../../shared/api/useAction';
+import { confirmedWrite } from '../../../shared/api/writeConfirmation';
+import { RequestStatus } from '../../../shared/ui/RequestStatus';
+import { WorkoutShell } from '../../../shared/ui/WorkoutShell';
+import { useTraining } from '../../program/model/TrainingContext';
+import { trainingEntry } from '../../program/model/trainingOverview';
+import { usesBodyWeight, validWeight } from '../../workout/model/workoutFlow';
 import { Box, TextField, Typography } from '@mui/material';
 
+import { BottomNav } from '../../../shared/ui/BottomNav';
 import { AppHeader } from '../../../shared/ui/AppHeader';
 import { PrimaryButton } from '../../../shared/ui/PrimaryButton';
 import { AppIcon } from '../../../shared/ui/AppIcon';
 
-type Exercise = {
-  id: number;
-  name: string;
-  hasWeight: boolean;
+type ExerciseValue = { weight: string; reps: string };
+
+type StrengthFormProps = {
+  exercises: Exercise[];
+  starts?: StrengthStart[];
+  recommendations?: StrengthRecommendation[];
+  backTo?: string;
+  onSave: (values: StrengthStartInput[]) => Promise<void>;
 };
-
-type ExerciseValue = {
-  weight: string;
-  reps: string;
-};
-
-const exercises: Exercise[] = [
-  { id: 1, name: 'Жим штанги лёжа', hasWeight: true },
-  { id: 2, name: 'Подтягивания', hasWeight: false },
-  { id: 3, name: 'Жим платформы ногами', hasWeight: true },
-  { id: 4, name: 'Махи гантелями в стороны', hasWeight: true },
-  { id: 5, name: 'Ягодичный мост', hasWeight: true },
-  { id: 6, name: 'Подъём штанги на бицепс', hasWeight: true },
-  { id: 7, name: 'Разгибания рук на блоке', hasWeight: true },
-  { id: 8, name: 'Приседания в колодец', hasWeight: true },
-  { id: 9, name: 'Жим гантелей сидя', hasWeight: true },
-  { id: 10, name: 'Тяга штанги в наклоне', hasWeight: true },
-  { id: 11, name: 'Сгибания ног', hasWeight: true },
-];
-
-const initialValues: Record<number, ExerciseValue> =
-  Object.fromEntries(
-    exercises.map((exercise) => [
-      exercise.id,
-      { weight: '', reps: '' },
-    ])
-  );
 
 const inputStyles = {
   '& .MuiOutlinedInput-root': {
@@ -65,64 +52,70 @@ const inputStyles = {
   },
 };
 
-export function StrengthSetupPage() {
-  const navigate = useNavigate();
+export async function createCycle(values: StrengthStartInput[]) {
+  const cycle = await confirmedWrite(trainingApi.activeCycle, () => trainingApi.createCycle(values), Boolean);
+  if (!cycle) throw new Error('Создание программы не подтверждено.');
+  return cycle;
+}
 
-  const [values, setValues] = useState(initialValues);
+export function StrengthSetupPage() {
+  const overview = useTraining();
+  if (!overview.data) return <WorkoutShell><RequestStatus {...overview} /></WorkoutShell>;
+  if (overview.data.stage !== 'new') return <Navigate to={trainingEntry(overview.data)} replace />;
+  return <InitialStrengthForm />;
+}
+
+function InitialStrengthForm() {
+  const exercises = useApiResource('exercise-catalog', trainingApi.exercises);
+  const overview = useTraining();
+  const navigate = useNavigate();
+  if (!exercises.data) return <WorkoutShell><RequestStatus {...exercises} /></WorkoutShell>;
+  return <StrengthForm exercises={exercises.data} onSave={async values => {
+    await createCycle(values);
+    overview.retry();
+    navigate('/home', { replace: true });
+  }} />;
+}
+
+export function StrengthForm({ exercises, starts, recommendations, backTo, onSave }: StrengthFormProps) {
+  const navigate = useNavigate();
+  const action = useAction();
+  const recommended = new Map(recommendations?.map(entry => [entry.exerciseId, entry]));
+  const [values, setValues] = useState<Record<number, ExerciseValue>>(() => {
+    const existing = new Map(starts?.map(entry => [entry.exerciseId, entry]));
+    return Object.fromEntries(exercises.map(exercise => {
+      const initial = existing.get(exercise.id);
+      const recommendation = recommended.get(exercise.id);
+      return [exercise.id, {
+        weight: String((recommendation ? recommendation.recommendedWeight : initial?.weight) ?? ''),
+        reps: String((recommendation ? recommendation.recommendedReps : initial?.repetitions) ?? ''),
+      }];
+    }));
+  });
   const [showErrors, setShowErrors] = useState(false);
 
-  function updateValue(
-    id: number,
-    field: keyof ExerciseValue,
-    value: string
-  ) {
-    setValues((previous) => ({
-      ...previous,
-      [id]: {
-        ...previous[id],
-        [field]: value,
-      },
-    }));
+  function updateValue(id: number, field: keyof ExerciseValue, value: string) {
+    setValues(previous => ({ ...previous, [id]: { ...previous[id], [field]: value } }));
   }
 
-  function isValid(exercise: Exercise): boolean {
+  function toInput(exercise: Exercise): StrengthStartInput | null {
     const value = values[exercise.id];
     const repetitions = Number(value.reps);
-    const weight = Number(value.weight);
-
-    const repetitionsValid =
-      value.reps.trim() !== '' &&
-      Number.isInteger(repetitions) &&
-      repetitions >= 1 &&
-      repetitions <= 10;
-
-    const weightValid =
-      !exercise.hasWeight ||
-      (
-        value.weight.trim() !== '' &&
-        Number.isFinite(weight) &&
-        weight > 0
-      );
-
-    return repetitionsValid && weightValid;
+    const weight = value.weight.trim() === '' ? null : Number(value.weight.replace(',', '.'));
+    if (!Number.isInteger(repetitions) || repetitions < 1 || repetitions > 10) return null;
+    if (weight === null ? !usesBodyWeight(exercise.name) : !validWeight(weight)) return null;
+    return { exerciseId: exercise.id, weight, repetitions };
   }
 
-  const allValid = exercises.every(isValid);
+  const allValid = exercises.length > 0 && exercises.every(exercise => toInput(exercise) !== null);
+  const title = recommendations ? 'Твои новые силовые' : starts ? 'Изменить силовые показатели' : 'Стартовые силовые показатели';
 
   function handleContinue() {
-    if (SKIP_VALIDATION_IN_DEV) {
-      navigate('/home');
-      return;
-    } // убрать проверку после тестирования всех экранов
-
     setShowErrors(true);
-
-    if (!allValid) {
-      return;
-    }
-    // Временный переход до подключения Backend API
-    navigate('/home');
-    }
+    if (!allValid) return;
+    const input = exercises.flatMap(exercise => toInput(exercise) ?? []);
+    void action.run(() => onSave(input));
+  }
 
 
   return (
@@ -147,10 +140,11 @@ export function StrengthSetupPage() {
         <AppHeader />
 
         <Box component="main" sx={{ pt: 2 }}>
+        <Box component="form" noValidate onSubmit={event => { event.preventDefault(); handleContinue(); }}>
           <Box
             component="button"
             type="button"
-            onClick={() => navigate('/welcome')}
+            onClick={() => navigate(backTo ?? (starts ? '/profile' : '/welcome'))}
             sx={{
               display: 'flex',
               alignItems: 'center',
@@ -182,7 +176,7 @@ export function StrengthSetupPage() {
               mb: 1,
             }}
           >
-            Стартовые силовые показатели
+            {title}
           </Typography>
 
           <Typography
@@ -193,8 +187,9 @@ export function StrengthSetupPage() {
               mb: 2,
             }}
           >
-            Введи вес и число повторений до отказа.
-            Эти данные можно изменить позже в настройках.
+            {recommendations
+              ? 'Проверь рекомендованные стартовые результаты. При необходимости измени их перед запуском новой программы.'
+              : 'Введи вес и число повторений до отказа. Эти данные можно изменить позже в настройках.'}
           </Typography>
 
           <Box
@@ -224,7 +219,7 @@ export function StrengthSetupPage() {
                   fontWeight: 600,
                 }}
               >
-                Как заполнить
+                {recommendations ? 'Рекомендации программы' : 'Как заполнить'}
               </Typography>
             </Box>
 
@@ -235,8 +230,9 @@ export function StrengthSetupPage() {
                 lineHeight: 1.4,
               }}
             >
-              Например: 80 кг на 5 повторений до отказа
-              — вводи 80 и 5.
+              {recommendations
+                ? 'Программа использует рабочие результаты предыдущего цикла. Для старта укажи от 1 до 10 повторений.'
+                : 'Например, для 80 кг на 5 повторений введи 80 и 5.'}
             </Typography>
           </Box>
 
@@ -265,28 +261,17 @@ export function StrengthSetupPage() {
               gap: 1.5,
             }}
           >
-            {exercises.map((exercise) => {
+            {exercises.map((exercise, index) => {
               const value = values[exercise.id];
-              const invalid =
-                showErrors && !isValid(exercise);
-
-              const invalidWeight =
-                exercise.hasWeight &&
-                (
-                  !value.weight.trim() ||
-                  !Number.isFinite(Number(value.weight)) ||
-                  Number(value.weight) <= 0
-                );
-
-              const invalidReps =
-                !value.reps.trim() ||
-                !Number.isInteger(Number(value.reps)) ||
-                Number(value.reps) < 1 ||
-                Number(value.reps) > 10;
+              const recommendation = recommended.get(exercise.id);
+              const bodyWeight = usesBodyWeight(exercise.name);
+              const invalidWeight = value.weight.trim() === '' ? !bodyWeight : !validWeight(Number(value.weight.replace(',', '.')));
+              const repetitions = Number(value.reps);
+              const invalidReps = !Number.isInteger(repetitions) || repetitions < 1 || repetitions > 10;
 
               return (
                 <Box
-                  key={exercise.id}
+                  key={index + 1}
                   sx={{
                     bgcolor: 'background.paper',
                     borderRadius: '14px',
@@ -314,7 +299,7 @@ export function StrengthSetupPage() {
                         flexShrink: 0,
                       }}
                     >
-                      {exercise.id}
+                      {index + 1}
                     </Box>
 
                     <Typography
@@ -327,6 +312,12 @@ export function StrengthSetupPage() {
                     </Typography>
                   </Box>
 
+                  {recommendation && (
+                    <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.5, mb: 1 }}>
+                      <Typography variant="caption" sx={{ color: 'text.secondary' }}>Предыдущий старт<br />{recommendation.previousWeight ?? 'Свой вес'}{recommendation.previousWeight !== null && ' кг'} × {recommendation.previousReps}</Typography>
+                      <Typography variant="caption" sx={{ color: 'primary.main' }}>Рекомендовано<br />{recommendation.recommendedWeight ?? 'Свой вес'}{recommendation.recommendedWeight !== null && ' кг'} × {recommendation.recommendedReps}</Typography>
+                    </Box>
+                  )}
                   <Box
                     sx={{
                       display: 'grid',
@@ -334,7 +325,7 @@ export function StrengthSetupPage() {
                       gap: 1.5,
                     }}
                   >
-                    {exercise.hasWeight && (
+                    {(!bodyWeight || starts || recommendations) && (
                       <Box sx={{ minWidth: 0 }}>
                         <Typography
                           sx={{
@@ -359,11 +350,12 @@ export function StrengthSetupPage() {
                               event.target.value
                             )
                           }
-                          error={invalid && invalidWeight}
+                          error={showErrors && invalidWeight}
+                          disabled={action.busy}
                           slotProps={{
                             htmlInput: {
                               min: 0,
-                              step: 0.5,
+                              step: 0.01,
                               inputMode: 'decimal',
                               'aria-label':
                                 `Вес: ${exercise.name}`,
@@ -398,7 +390,9 @@ export function StrengthSetupPage() {
                             event.target.value
                           )
                         }
-                        error={invalid && invalidReps}
+                        error={(showErrors || Boolean(recommendation)) && invalidReps}
+                        helperText={recommendation && invalidReps ? 'Укажи от 1 до 10' : undefined}
+                        disabled={action.busy}
                         slotProps={{
                           htmlInput: {
                             min: 1,
@@ -427,14 +421,15 @@ export function StrengthSetupPage() {
                 mt: 2,
               }}
             >
-              Заполни все упражнения: вес больше 0 кг
-              и 1–10 повторений.
+              Проверь вес и укажи от 1 до 10 повторений для каждого упражнения.
             </Typography>
           )}
 
+          <RequestStatus error={action.error} />
           <Box sx={{ mt: 3 }}>
             <PrimaryButton
-              onClick={handleContinue}
+              type="submit"
+              disabled={action.busy}
               endIcon={
                 <AppIcon
                   name="arrow-right"
@@ -443,11 +438,13 @@ export function StrengthSetupPage() {
                 />
               }
             >
-              На главную страницу
+              {action.busy ? 'Сохраняем…' : recommendations ? 'Продолжить' : starts ? 'Сохранить показатели' : 'Создать программу'}
             </PrimaryButton>
           </Box>
         </Box>
+        </Box>
       </Box>
+      {(starts || recommendations) && <BottomNav />}
     </Box>
   );
 }
