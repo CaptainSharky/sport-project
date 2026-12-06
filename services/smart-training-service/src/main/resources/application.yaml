@@ -3,7 +3,7 @@ spring:
     name: smart-training-service
 
   datasource:
-    url: ${DB_URL:jdbc:postgresql://localhost:5432/training_db}
+    url: ${DB_URL:jdbc:postgresql://localhost:5433/training_db}
     username: ${DB_USERNAME:training_user}
     password: ${DB_PASSWORD}
 
