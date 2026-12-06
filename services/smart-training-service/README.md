@@ -24,28 +24,29 @@
 
 | Переменная | Значение |
 |---|---|
-| `DB_URL` | По умолчанию `jdbc:postgresql://localhost:5433/training_db` |
-| `DB_USERNAME` | По умолчанию `training_user` |
-| `DB_PASSWORD` | Задайте локальный пароль. Compose использует его при создании базы, Spring Boot — при подключении. |
+| `APP_PORT` | HTTP-порт сервиса, по умолчанию `8080` |
+| `DB_HOST` | Адрес БД при запуске приложения напрямую, по умолчанию `localhost` |
+| `DB_PORT` | Порт PostgreSQL на хосте, по умолчанию `5433` |
+| `DB_NAME` | Имя базы, по умолчанию `training_db` |
+| `DB_USERNAME` | Пользователь PostgreSQL, по умолчанию `training_user` |
+| `DB_PASSWORD` | Обязательный пароль PostgreSQL |
+| `DB_URL` | Необязательный JDBC URL для запуска приложения напрямую, например с внешней БД |
 
-Скопируйте `.env.example` в `.env`, заполните `DB_PASSWORD` и запустите сервис вместе с PostgreSQL.
+Если файла `.env` ещё нет, скопируйте `.env.example` в `.env` и заполните `DB_PASSWORD`. Для совместимости с Compose и Spring Boot указывайте значения в формате `KEY=value` без кавычек. Файл `.env` исключён из Git и контекста сборки Docker.
 
 ```bash
 docker compose up -d --build --wait
 ```
 
-Сервис доступен на `http://localhost:8080`, PostgreSQL — на `localhost:5433`. В сети Compose сервис подключается к `postgres:5432`.
+С настройками из шаблона сервис доступен на `http://localhost:8080`, PostgreSQL — на `localhost:5433`. В сети Compose сервис подключается к `postgres:5432` и получает имя базы, имя пользователя и пароль из конфигурации Compose.
 
 ### Запуск приложения через Maven
+
+Spring Boot читает `.env` из рабочей директории приложения. Переменные окружения переопределяют значения из файла.
 
 **macOS/Linux**
 
 ```bash
-cp .env.example .env
-# Заполните DB_PASSWORD в .env. Для шаблона используйте пароль из букв и цифр.
-set -a
-. ./.env
-set +a
 docker compose up -d --wait postgres
 ./mvnw spring-boot:run
 ```
@@ -53,14 +54,11 @@ docker compose up -d --wait postgres
 **Windows PowerShell**
 
 ```powershell
-Copy-Item .env.example .env
-# Заполните DB_PASSWORD в .env, затем введите тот же пароль.
-$env:DB_PASSWORD = [System.Net.NetworkCredential]::new('', (Read-Host 'Пароль PostgreSQL' -AsSecureString)).Password
 docker compose up -d --wait postgres
 .\mvnw.cmd spring-boot:run
 ```
 
-Liquibase применяет миграции при старте. Используйте `curl http://localhost:8080/api/exercises` в macOS/Linux или `Invoke-RestMethod http://localhost:8080/api/exercises` в PowerShell для проверки. `docker compose down` остановит контейнеры и сохранит данные PostgreSQL. При повторном запуске используйте пароль, с которым инициализировали том PostgreSQL. Для внешней БД достаточно задать три переменные в окружении приложения.
+Liquibase применяет миграции при старте. Используйте `curl http://localhost:8080/api/exercises` в macOS/Linux или `Invoke-RestMethod http://localhost:8080/api/exercises` в PowerShell для проверки. `docker compose down` остановит контейнеры и сохранит данные PostgreSQL. При повторном запуске используйте имя базы, имя пользователя и пароль, с которыми инициализировали том PostgreSQL.
 
 Пользовательские операции принимают заголовок `X-User-Id`. Доверенный API Gateway устанавливает его после аутентификации. Контракты, DTO, примеры запросов и соответствие экранам Figma описаны в [документации API](API.md).
 
