@@ -11,5 +11,9 @@ public interface StrengthStartService {
 
     List<StrengthStart> saveStrengthStarts(TrainingCycle trainingCycle, List<StrengthStartRequest> requests);
 
+    void updateStrengthStarts(UUID cycleId, List<StrengthStartRequest> requests);
+
+    boolean hasStrengthStarts(UUID userId);
+
     List<StrengthStart> getStrengthStarts(UUID trainingCycleId);
 }

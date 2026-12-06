@@ -1,14 +1,14 @@
 package com.example.smarttrainingservice.service.impl;
 
 import com.example.smarttrainingservice.dto.CompleteWorkoutSetRequest;
+import com.example.smarttrainingservice.dto.StrengthStartRequest;
 import com.example.smarttrainingservice.dto.TrainingProgramResponse;
+import com.example.smarttrainingservice.dto.WorkoutCompletionResponse;
 import com.example.smarttrainingservice.dto.WorkoutDetailsResponse;
 import com.example.smarttrainingservice.dto.WorkoutExerciseResponse;
-import com.example.smarttrainingservice.dto.WorkoutResponse;
+import com.example.smarttrainingservice.dto.WorkoutHistoryResponse;
 import com.example.smarttrainingservice.dto.WorkoutSetResponse;
 import com.example.smarttrainingservice.entity.Exercise;
-import com.example.smarttrainingservice.entity.RoundingSetting;
-import com.example.smarttrainingservice.entity.StrengthStart;
 import com.example.smarttrainingservice.entity.TrainingCycle;
 import com.example.smarttrainingservice.entity.Workout;
 import com.example.smarttrainingservice.entity.WorkoutExercise;
@@ -19,6 +19,8 @@ import com.example.smarttrainingservice.entity.util.WorkoutExerciseKey;
 import com.example.smarttrainingservice.entity.util.WorkoutExerciseStatus;
 import com.example.smarttrainingservice.entity.util.WorkoutSetStatus;
 import com.example.smarttrainingservice.entity.util.WorkoutStatus;
+import com.example.smarttrainingservice.exception.TrainingConflictException;
+import com.example.smarttrainingservice.exception.TrainingNotFoundException;
 import com.example.smarttrainingservice.repository.ExerciseRepository;
 import com.example.smarttrainingservice.repository.TrainingCycleRepository;
 import com.example.smarttrainingservice.repository.WorkoutExerciseRepository;
@@ -29,23 +31,24 @@ import com.example.smarttrainingservice.service.RoundingSettingService;
 import com.example.smarttrainingservice.service.StrengthStartService;
 import com.example.smarttrainingservice.service.WorkoutService;
 import lombok.RequiredArgsConstructor;
-import lombok.SneakyThrows;
-import org.springframework.security.access.AccessDeniedException;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 public class WorkoutServiceImpl implements WorkoutService {
+
+    private static final int TEST_BLOCK = 1;
+    private static final int WORKING_BLOCK = 2;
 
     private final WorkoutRepository workoutRepository;
     private final WorkoutExerciseRepository workoutExerciseRepository;
@@ -56,7 +59,6 @@ public class WorkoutServiceImpl implements WorkoutService {
     private final StrengthStartService strengthStartService;
     private final RoundingSettingService roundingSettingService;
     private final ExcelCalculationService excelCalculationService;
-
 
     @Override
     @Transactional
@@ -104,374 +106,329 @@ public class WorkoutServiceImpl implements WorkoutService {
         }
     }
 
+    @Override
+    @Transactional
+    public void startWorkout(UUID userId, UUID workoutId) {
+        trainingCycleRepository.lockUser(userId);
+        Workout workout = getOwnedWorkout(userId, workoutId);
+        workout.getTrainingCycle().requireActive();
+        if (workout.getStatus() == WorkoutStatus.IN_PROGRESS) {
+            return;
+        }
+        if (workout.getStatus() != WorkoutStatus.PLANNED) {
+            throw new TrainingConflictException("Тренировку нельзя начать в текущем статусе");
+        }
 
-
+        workout.setStatus(WorkoutStatus.IN_PROGRESS);
+        if (workout.getStartedAt() == null) {
+            workout.setStartedAt(Instant.now());
+        }
+    }
 
     @Override
     @Transactional
-    public void completeSet(
-            UUID userId,
-            UUID workoutSetId,
-            CompleteWorkoutSetRequest request
-    ) {
-        WorkoutSet set = workoutSetRepository.findById(workoutSetId)
-                .orElseThrow(() -> new IllegalArgumentException(
-                        "Подход не найден"
-                ));
+    public WorkoutCompletionResponse completeWorkout(UUID userId, UUID workoutId) {
+        trainingCycleRepository.lockUser(userId);
+        Workout workout = getOwnedWorkout(userId, workoutId);
+        TrainingCycle cycle = workout.getTrainingCycle();
+        if (workout.getStatus() == WorkoutStatus.COMPLETED) {
+            boolean finishedCycle = workout.getCompletedAt() != null
+                    && workout.getCompletedAt().equals(cycle.getCompletedAt());
+            return new WorkoutCompletionResponse(workoutId, cycle.getId(), workout.getStatus(), finishedCycle);
+        }
+        requireInProgress(workout);
 
-        WorkoutExercise exercise = set.getWorkoutExercise();
-        Workout workout = exercise.getWorkout();
-
-        if (!workout.getTrainingCycle().getUserId().equals(userId)) {
-            throw new AccessDeniedException("Нет доступа к тренировке");
+        Map<UUID, List<WorkoutSet>> sets = setsByExercise(
+                workoutSetRepository.findByWorkoutExerciseWorkoutIdOrderByBlockNumberAscSetNumberAsc(workoutId));
+        List<WorkoutExercise> exercises = workoutExerciseRepository.findByWorkoutIdOrderByPosition(workoutId);
+        if (exercises.isEmpty() || exercises.stream()
+                .anyMatch(exercise -> !canCompleteExercise(exercise, sets.getOrDefault(exercise.getId(), List.of())))) {
+            throw new TrainingConflictException("Сначала завершите все упражнения тренировки");
         }
 
-        if (set.getStatus() != WorkoutSetStatus.PENDING) {
-            throw new IllegalStateException("Подход уже обработан");
+        exercises.forEach(exercise -> exercise.setStatus(WorkoutExerciseStatus.COMPLETED));
+        Instant now = Instant.now();
+        workout.setStatus(WorkoutStatus.COMPLETED);
+        workout.setCompletedAt(now);
+
+        long completed = workoutRepository.countByTrainingCycleIdAndStatus(cycle.getId(), WorkoutStatus.COMPLETED);
+        boolean cycleCompleted = cycle.completeIfReady(completed, now);
+        return new WorkoutCompletionResponse(workoutId, cycle.getId(), workout.getStatus(), cycleCompleted);
+    }
+
+    @Override
+    @Transactional
+    public void completeSet(UUID userId, UUID workoutSetId, CompleteWorkoutSetRequest request) {
+        trainingCycleRepository.lockUser(userId);
+        WorkoutSet set = workoutSetRepository.findById(workoutSetId)
+                .orElseThrow(() -> new TrainingNotFoundException("Подход не найден"));
+        WorkoutExercise exercise = set.getWorkoutExercise();
+        Workout workout = exercise.getWorkout();
+        workout.getTrainingCycle().requireOwner(userId);
+        requireInProgress(workout);
+        TrainingInput.validateWeight(request.actualWeight(), exercise.getExercise().usesBodyWeight());
+        if (request.actualReps() == null || request.actualReps() <= 0) {
+            throw new IllegalArgumentException("Количество повторений должно быть больше нуля");
+        }
+
+        if (set.getStatus() == WorkoutSetStatus.COMPLETED
+                && sameWeight(set.getActualWeight(), request.actualWeight())
+                && request.actualReps().equals(set.getActualReps())) {
+            return;
+        }
+        if (set.getStatus() != WorkoutSetStatus.PENDING || exercise.getStatus() == WorkoutExerciseStatus.SKIPPED) {
+            throw new TrainingConflictException("Подход уже обработан");
+        }
+
+        List<WorkoutSet> sets = workoutSetRepository.findByWorkoutExerciseIdOrderByBlockNumberAscSetNumberAsc(exercise.getId());
+        WorkoutSet next = sets.stream().filter(s -> s.getStatus() != WorkoutSetStatus.COMPLETED)
+                .findFirst().orElseThrow(() -> new TrainingConflictException("Упражнение уже выполнено"));
+        if (!workoutSetId.equals(next.getId())) {
+            throw new TrainingConflictException("Сначала выполните предыдущий подход");
+        }
+        if (set.getBlockNumber() == WORKING_BLOCK && requiresRpe(sets) && exercise.getCheckpointRpe() == null) {
+            throw new TrainingConflictException("Сначала укажите RPE после тестового блока");
         }
 
         set.setActualWeight(request.actualWeight());
         set.setActualReps(request.actualReps());
         set.setStatus(WorkoutSetStatus.COMPLETED);
         set.setCompletedAt(Instant.now());
-        workoutSetRepository.save(set);
-
-        List<WorkoutSet> sets = workoutSetRepository
-                .findByWorkoutExerciseIdOrderBySetNumber(exercise.getId());
-
-        boolean allSetsCompleted = !sets.isEmpty()
-                && sets.stream()
-                .allMatch(s -> s.getStatus() == WorkoutSetStatus.COMPLETED);
-
-        if (allSetsCompleted && exercise.getCheckpointRpe() != null) {
-            exercise.setStatus(WorkoutExerciseStatus.COMPLETED);
-            workoutExerciseRepository.save(exercise);
-        }
-
-        List<WorkoutExercise> exercises = workoutExerciseRepository
-                .findByWorkoutIdOrderByPosition(workout.getId());
-
-        boolean allExercisesCompleted = !exercises.isEmpty()
-                && exercises.stream()
-                .allMatch(e -> e.getStatus() == WorkoutExerciseStatus.COMPLETED);
-
-        if (allExercisesCompleted) {
-            workout.setStatus(WorkoutStatus.COMPLETED);
-            workoutRepository.save(workout);
-        }
+        updateExerciseStatus(exercise, sets);
     }
 
-
-
-
     @Override
-    @SneakyThrows
     @Transactional
     public void submitCheckpointRpe(UUID userId, UUID workoutExerciseId, BigDecimal rpe) {
-        WorkoutExercise workoutExercise = workoutExerciseRepository
-                .findById(workoutExerciseId)
-                .orElseThrow(() -> new IllegalArgumentException(
-                        "Упражнение тренировки не найдено"
-                ));
+        trainingCycleRepository.lockUser(userId);
+        WorkoutExercise exercise = workoutExerciseRepository.findById(workoutExerciseId)
+                .orElseThrow(() -> new TrainingNotFoundException("Упражнение тренировки не найдено"));
+        Workout workout = exercise.getWorkout();
+        TrainingCycle cycle = workout.getTrainingCycle();
+        cycle.requireOwner(userId);
+        requireInProgress(workout);
+        TrainingInput.validateRpe(rpe);
 
-        TrainingCycle cycle = workoutExercise.getWorkout()
-                .getTrainingCycle();
-
-        if (!cycle.getUserId().equals(userId)) {
-            throw new AccessDeniedException("Нет доступа к тренировке");
+        if (exercise.getCheckpointRpe() != null) {
+            if (rpe.compareTo(exercise.getCheckpointRpe()) == 0) {
+                return;
+            }
+            throw new TrainingConflictException("Оценка RPE уже сохранена");
+        }
+        if (exercise.getStatus() == WorkoutExerciseStatus.SKIPPED) {
+            throw new TrainingConflictException("Упражнение пропущено");
         }
 
-        List<WorkoutSet> sets = workoutSetRepository
-                .findByWorkoutExerciseIdOrderBySetNumber(workoutExerciseId);
-
-        boolean firstBlockCompleted = sets.stream()
-                .filter(set -> set.getBlockNumber() == 1)
-                .allMatch(set -> set.getStatus() == WorkoutSetStatus.COMPLETED);
-
-        if (!firstBlockCompleted) {
-            throw new IllegalStateException(
-                    "Сначала необходимо завершить первый блок"
-            );
+        List<WorkoutSet> sets = workoutSetRepository.findByWorkoutExerciseIdOrderByBlockNumberAscSetNumberAsc(workoutExerciseId);
+        List<WorkoutSet> tests = sets.stream().filter(set -> set.getBlockNumber() == TEST_BLOCK).toList();
+        if (tests.isEmpty() || tests.stream().anyMatch(set -> set.getStatus() != WorkoutSetStatus.COMPLETED)) {
+            throw new TrainingConflictException("Сначала завершите тестовый блок");
         }
 
-        workoutExercise.setCheckpointRpe(rpe);
-        workoutExerciseRepository.save(workoutExercise);
-
-        List<WorkoutExercise> exercises = workoutExerciseRepository.findByWorkoutTrainingCycleIdAndCheckpointRpeIsNotNull(cycle.getId());
-
-        Map<WorkoutExerciseKey, BigDecimal> rpeHistory = new HashMap<>();
-
-        for (WorkoutExercise exercise : exercises) {
-            Workout workout = exercise.getWorkout();
-
-            WorkoutExerciseKey key = new WorkoutExerciseKey(
-                    workout.getWeekNumber(),
-                    workout.getDayNumber(),
-                    exercise.getPosition()
-            );
-
-            rpeHistory.put(key, exercise.getCheckpointRpe());
-        }
-
-        List<StrengthStart> strengthStarts =
-                strengthStartService.getStrengthStarts(cycle.getId());
-
-        List<RoundingSetting> roundingSettings =
-                roundingSettingService.getUserSettings(userId);
-
-        CalculatedProgram program = excelCalculationService.calculateProgram(
-                strengthStarts,
-                roundingSettings,
-                rpeHistory
-        );
-
-        updatePlannedSets(cycle, workoutExercise,  program);
+        exercise.setCheckpointRpe(rpe);
+        updateExerciseStatus(exercise, sets);
+        recalculate(cycle, exercise);
     }
-
-
-
 
     @Override
     @Transactional
-    public void updatePlannedSets(
-            TrainingCycle cycle,
-            WorkoutExercise checkpointExercise,
-            CalculatedProgram program
-    ) {
-        Workout currentWorkout = checkpointExercise == null
-                ? null
-                : checkpointExercise.getWorkout();
+    public void updateStrengthStarts(UUID userId, UUID cycleId, List<StrengthStartRequest> requests) {
+        trainingCycleRepository.lockUser(userId);
+        TrainingCycle cycle = getOwnedCycle(userId, cycleId);
+        cycle.requireActive();
 
-        List<Workout> workouts = workoutRepository
-                .findByTrainingCycleIdOrderByWeekNumberAscDayNumber(
-                        cycle.getId()
-                );
-
-        for (Workout workout : workouts) {
-
-            // После RPE прошлые тренировки не изменяем
-            if (currentWorkout != null) {
-                boolean pastWorkout =
-                        workout.getWeekNumber() < currentWorkout.getWeekNumber()
-                                || (workout.getWeekNumber().equals(currentWorkout.getWeekNumber())
-                                && workout.getDayNumber() < currentWorkout.getDayNumber());
-
-                if (pastWorkout) {
-                    continue;
-                }
-            }
-
-            CalculatedProgram.WorkoutData workoutData = program.workouts()
-                    .stream()
-                    .filter(data ->
-                            data.weekNumber() == workout.getWeekNumber()
-                                    && data.dayNumber() == workout.getDayNumber())
-                    .findFirst()
-                    .orElseThrow();
-
-            List<WorkoutExercise> exercises = workoutExerciseRepository
-                    .findByWorkoutIdOrderByPosition(workout.getId());
-
-            for (WorkoutExercise exercise : exercises) {
-
-                // После RPE предыдущие упражнения текущей тренировки не меняем
-                if (checkpointExercise != null
-                        && workout.getId().equals(currentWorkout.getId())
-                        && exercise.getPosition() < checkpointExercise.getPosition()) {
-                    continue;
-                }
-
-                CalculatedProgram.ExerciseData exerciseData =
-                        workoutData.exercises()
-                                .stream()
-                                .filter(data ->
-                                        data.position() == exercise.getPosition())
-                                .findFirst()
-                                .orElseThrow();
-
-                List<WorkoutSet> sets = workoutSetRepository
-                        .findByWorkoutExerciseIdOrderBySetNumber(
-                                exercise.getId()
-                        );
-
-                if (sets.size() != exerciseData.sets().size()) {
-                    throw new IllegalStateException(
-                            "Изменилось количество подходов для упражнения "
-                                    + exercise.getId()
-                    );
-                }
-
-                for (int i = 0; i < sets.size(); i++) {
-
-                    WorkoutSet set = sets.get(i);
-                    CalculatedProgram.SetData setData = exerciseData.sets().get(i);
-
-                    if (set.getBlockNumber() != setData.blockNumber()
-                            || set.getSetNumber() != setData.setNumber()) {
-                        throw new IllegalStateException(
-                                "Не совпадает структура подходов"
-                        );
-                    }
-
-                    // Завершённые подходы не изменяем
-                    if (set.getStatus() != WorkoutSetStatus.PENDING) {
-                        continue;
-                    }
-
-                    // После RPE не изменяем первый блок текущего упражнения
-                    if (checkpointExercise != null
-                            && exercise.getId().equals(checkpointExercise.getId())
-                            && set.getBlockNumber() == 1) {
-                        continue;
-                    }
-
-                    set.setPlannedWeight(setData.weight());
-                    set.setPlannedWeightText(setData.weightText());
-                    set.setPlannedReps(setData.repetitions());
-                    set.setPlannedRepsText(setData.repetitionsText());
-                }
-
-                workoutSetRepository.saveAll(sets);
-            }
-        }
+        strengthStartService.updateStrengthStarts(cycleId, requests);
+        recalculate(cycle, null);
     }
-
-
-
-
-    @SneakyThrows
-    @Override
-    @Transactional(readOnly = true)
-    public TrainingProgramResponse getTrainingProgram(UUID userId, UUID cycleId) {
-        TrainingCycle cycle = trainingCycleRepository.findById(cycleId).orElseThrow(() -> new IllegalArgumentException("Тренировочный цикл не найден"));
-
-        if (!cycle.getUserId().equals(userId)) {
-            throw new AccessDeniedException("Нет доступа к тренировочному циклу");
-        }
-
-        List<WorkoutResponse> workouts = workoutRepository
-                .findByTrainingCycleIdOrderByWeekNumberAscDayNumber(cycleId)
-                .stream()
-                .map(workout -> new WorkoutResponse(
-                        workout.getId(),
-                        workout.getWeekNumber(),
-                        workout.getDayNumber(),
-                        workout.getStatus()
-                ))
-                .toList();
-
-        return new TrainingProgramResponse(cycleId, workouts);
-    }
-
-
-    @SneakyThrows
-    @Override
-    @Transactional(readOnly = true)
-    public WorkoutDetailsResponse getWorkoutDetails(
-            UUID userId,
-            UUID workoutId
-    ) {
-        Workout workout = workoutRepository.findById(workoutId)
-                .orElseThrow(() -> new IllegalArgumentException(
-                        "Тренировка не найдена"
-                ));
-
-        if (!workout.getTrainingCycle().getUserId().equals(userId)) {
-            throw new AccessDeniedException("Нет доступа к тренировке");
-        }
-
-        List<WorkoutExerciseResponse> exercises = new ArrayList<>();
-
-        for (WorkoutExercise exercise : workoutExerciseRepository
-                .findByWorkoutIdOrderByPosition(workoutId)) {
-
-            List<WorkoutSetResponse> sets = new ArrayList<>();
-
-            for (WorkoutSet set : workoutSetRepository
-                    .findByWorkoutExerciseIdOrderBySetNumber(exercise.getId())) {
-
-                sets.add(new WorkoutSetResponse(
-                        set.getId(),
-                        set.getBlockNumber(),
-                        set.getSetNumber(),
-                        set.getPlannedWeight(),
-                        set.getPlannedWeightText(),
-                        set.getPlannedReps(),
-                        set.getPlannedRepsText(),
-                        set.getActualWeight(),
-                        set.getActualReps(),
-                        set.getStatus()
-                ));
-            }
-
-            exercises.add(new WorkoutExerciseResponse(
-                    exercise.getId(),
-                    exercise.getExercise().getId(),
-                    exercise.getExercise().getName(),
-                    exercise.getPosition(),
-                    exercise.getStatus(),
-                    exercise.getCheckpointRpe(),
-                    sets
-            ));
-        }
-
-        return new WorkoutDetailsResponse(
-                workout.getId(),
-                workout.getWeekNumber(),
-                workout.getDayNumber(),
-                workout.getStatus(),
-                exercises
-        );
-    }
-
 
     @Override
     @Transactional
     public void changeRoundingSetting(UUID userId, Long exerciseId, BigDecimal roundingStep) {
+        TrainingInput.validateRoundingStep(roundingStep);
+        trainingCycleRepository.lockUser(userId);
         roundingSettingService.getUserSettings(userId);
-
         roundingSettingService.updateSetting(userId, exerciseId, roundingStep);
-
-        TrainingCycle cycle = trainingCycleRepository
-                .findByUserIdOrderByCycleNumberDesc(userId)
-                .stream()
-                .filter(c -> c.getStatus() == CycleStatus.ACTIVE)
-                .findFirst()
-                .orElse(null);
-
-        if (cycle == null) {
-            return;
-        }
-
-        // Получаем все стартовые показатели цикла
-        List<StrengthStart> strengthStarts =
-                strengthStartService.getStrengthStarts(cycle.getId());
-
-        // Получаем обновлённые настройки округления
-        List<RoundingSetting> roundingSettings =
-                roundingSettingService.getUserSettings(userId);
-
-        List<WorkoutExercise> exercises = workoutExerciseRepository.findByWorkoutTrainingCycleIdAndCheckpointRpeIsNotNull(cycle.getId());
-
-        Map<WorkoutExerciseKey, BigDecimal> rpeHistory = new HashMap<>();
-
-        for (WorkoutExercise exercise : exercises) {
-            Workout workout = exercise.getWorkout();
-
-            WorkoutExerciseKey key = new WorkoutExerciseKey(
-                    workout.getWeekNumber(),
-                    workout.getDayNumber(),
-                    exercise.getPosition()
-            );
-
-            rpeHistory.put(key, exercise.getCheckpointRpe());
-        }
-
-        CalculatedProgram program = excelCalculationService.calculateProgram(strengthStarts, roundingSettings, rpeHistory);
-
-        updatePlannedSets(cycle, null, program);
+        trainingCycleRepository.findByUserIdAndStatus(userId, CycleStatus.ACTIVE)
+                .ifPresent(cycle -> recalculate(cycle, null));
     }
 
+    private void recalculate(TrainingCycle cycle, WorkoutExercise checkpointExercise) {
+        Map<WorkoutExerciseKey, BigDecimal> rpeHistory = workoutExerciseRepository
+                .findByWorkoutTrainingCycleIdAndCheckpointRpeIsNotNull(cycle.getId()).stream()
+                .collect(Collectors.toMap(exercise -> new WorkoutExerciseKey(
+                                exercise.getWorkout().getWeekNumber(), exercise.getWorkout().getDayNumber(),
+                                exercise.getPosition()), WorkoutExercise::getCheckpointRpe));
+        CalculatedProgram program = excelCalculationService.calculateProgram(
+                strengthStartService.getStrengthStarts(cycle.getId()),
+                roundingSettingService.getUserSettings(cycle.getUserId()), rpeHistory);
+        updatePlannedSets(cycle, checkpointExercise, program);
+    }
 
+    @Override
+    @Transactional
+    public void updatePlannedSets(TrainingCycle cycle, WorkoutExercise checkpointExercise, CalculatedProgram program) {
+        UUID cycleId = cycle.getId();
+        List<Workout> workouts = workoutRepository.findByTrainingCycleIdOrderByWeekNumberAscDayNumber(cycleId);
+        Map<UUID, List<WorkoutExercise>> exercises = workoutExerciseRepository
+                .findByWorkoutTrainingCycleIdOrderByPosition(cycleId).stream()
+                .collect(Collectors.groupingBy(exercise -> exercise.getWorkout().getId()));
+        Map<UUID, List<WorkoutSet>> sets = setsByExercise(
+                workoutSetRepository.findByWorkoutExerciseWorkoutTrainingCycleIdOrderByBlockNumberAscSetNumberAsc(cycleId));
 
+        Workout currentWorkout = checkpointExercise == null ? null : checkpointExercise.getWorkout();
+        int cutoff = currentWorkout == null
+                ? workouts.stream()
+                        .filter(workout -> !isUnstarted(workout, exercises, sets))
+                        .mapToInt(workout -> schedulePosition(workout.getWeekNumber(), workout.getDayNumber()))
+                        .max().orElse(0)
+                : schedulePosition(currentWorkout.getWeekNumber(), currentWorkout.getDayNumber());
+        Map<Integer, CalculatedProgram.WorkoutData> calculatedWorkouts = program.workouts().stream()
+                .collect(Collectors.toMap(data -> schedulePosition(data.weekNumber(), data.dayNumber()), Function.identity()));
+
+        for (Workout workout : workouts) {
+            int position = schedulePosition(workout.getWeekNumber(), workout.getDayNumber());
+            boolean current = currentWorkout != null && workout.getId().equals(currentWorkout.getId());
+            if (!current && (position <= cutoff || !isUnstarted(workout, exercises, sets))) {
+                continue;
+            }
+
+            CalculatedProgram.WorkoutData workoutData = calculatedWorkouts.get(position);
+            if (workoutData == null) {
+                throw new IllegalStateException("Отсутствует расчёт тренировки " + workout.getId());
+            }
+
+            for (WorkoutExercise exercise : exercises.getOrDefault(workout.getId(), List.of())) {
+                if (exercise.getStatus() == WorkoutExerciseStatus.COMPLETED
+                        || exercise.getStatus() == WorkoutExerciseStatus.SKIPPED
+                        || (current && exercise.getPosition() < checkpointExercise.getPosition())) {
+                    continue;
+                }
+
+                CalculatedProgram.ExerciseData exerciseData = workoutData.exercises().stream()
+                        .filter(data -> data.position() == exercise.getPosition()).findFirst()
+                        .orElseThrow(() -> new IllegalStateException("Отсутствует расчёт упражнения " + exercise.getId()));
+                boolean checkpoint = current && exercise.getId().equals(checkpointExercise.getId());
+                applyCalculatedSets(sets.getOrDefault(exercise.getId(), List.of()), exerciseData.sets(), checkpoint);
+            }
+        }
+    }
+
+    private static void applyCalculatedSets(
+            List<WorkoutSet> sets, List<CalculatedProgram.SetData> calculatedSets, boolean checkpoint
+    ) {
+        if (sets.size() != calculatedSets.size()) {
+            throw new IllegalStateException("Изменилось количество подходов");
+        }
+        for (int index = 0; index < sets.size(); index++) {
+            WorkoutSet set = sets.get(index);
+            CalculatedProgram.SetData data = calculatedSets.get(index);
+            if (set.getBlockNumber() != data.blockNumber() || set.getSetNumber() != data.setNumber()) {
+                throw new IllegalStateException("Не совпадает структура подходов");
+            }
+            if (set.getStatus() == WorkoutSetStatus.PENDING && !(checkpoint && set.getBlockNumber() == TEST_BLOCK)) {
+                set.setPlannedWeight(data.weight());
+                set.setPlannedWeightText(data.weightText());
+                set.setPlannedReps(data.repetitions());
+                set.setPlannedRepsText(data.repetitionsText());
+            }
+        }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public TrainingProgramResponse getTrainingProgram(UUID userId, UUID cycleId) {
+        getOwnedCycle(userId, cycleId);
+        return new TrainingProgramResponse(cycleId, workoutRepository.findProgramWorkouts(cycleId));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<WorkoutHistoryResponse> getWorkoutHistory(UUID userId, int page, int size) {
+        if (page < 0 || size < 1 || size > 100 || (long) page * size > Integer.MAX_VALUE) {
+            throw new IllegalArgumentException("page должен быть неотрицательным, size — от 1 до 100");
+        }
+        return workoutRepository.findHistory(userId, WorkoutStatus.COMPLETED, PageRequest.of(page, size));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public WorkoutDetailsResponse getWorkoutDetails(UUID userId, UUID workoutId) {
+        Workout workout = getOwnedWorkout(userId, workoutId);
+        Map<UUID, List<WorkoutSet>> sets = setsByExercise(
+                workoutSetRepository.findByWorkoutExerciseWorkoutIdOrderByBlockNumberAscSetNumberAsc(workoutId));
+        List<WorkoutExerciseResponse> exercises = workoutExerciseRepository.findByWorkoutIdOrderByPosition(workoutId)
+                .stream()
+                .map(exercise -> new WorkoutExerciseResponse(
+                        exercise.getId(), exercise.getExercise().getId(), exercise.getExercise().getName(),
+                        exercise.getPosition(), exercise.getStatus(), exercise.getCheckpointRpe(),
+                        sets.getOrDefault(exercise.getId(), List.of()).stream()
+                                .map(set -> new WorkoutSetResponse(set.getId(), set.getBlockNumber(), set.getSetNumber(),
+                                        set.getPlannedWeight(), set.getPlannedWeightText(), set.getPlannedReps(),
+                                        set.getPlannedRepsText(), set.getActualWeight(), set.getActualReps(), set.getStatus()))
+                                .toList()))
+                .toList();
+        return new WorkoutDetailsResponse(
+                workout.getId(), workout.getWeekNumber(), workout.getDayNumber(), workout.getStatus(), exercises);
+    }
+
+    private TrainingCycle getOwnedCycle(UUID userId, UUID cycleId) {
+        TrainingCycle cycle = trainingCycleRepository.findById(cycleId)
+                .orElseThrow(() -> new TrainingNotFoundException("Тренировочный цикл не найден"));
+        cycle.requireOwner(userId);
+        return cycle;
+    }
+
+    private Workout getOwnedWorkout(UUID userId, UUID workoutId) {
+        Workout workout = workoutRepository.findById(workoutId)
+                .orElseThrow(() -> new TrainingNotFoundException("Тренировка не найдена"));
+        workout.getTrainingCycle().requireOwner(userId);
+        return workout;
+    }
+
+    private static void requireInProgress(Workout workout) {
+        workout.getTrainingCycle().requireActive();
+        if (workout.getStatus() != WorkoutStatus.IN_PROGRESS) {
+            throw new TrainingConflictException("Тренировка должна быть начата и не завершена");
+        }
+    }
+
+    private static boolean requiresRpe(List<WorkoutSet> sets) {
+        return sets.stream().anyMatch(set -> set.getBlockNumber() == TEST_BLOCK);
+    }
+
+    private static boolean canCompleteExercise(WorkoutExercise exercise, List<WorkoutSet> sets) {
+        return exercise.getStatus() != WorkoutExerciseStatus.SKIPPED && !sets.isEmpty()
+                && sets.stream().allMatch(set -> set.getStatus() == WorkoutSetStatus.COMPLETED)
+                && (!requiresRpe(sets) || exercise.getCheckpointRpe() != null);
+    }
+
+    private static void updateExerciseStatus(WorkoutExercise exercise, List<WorkoutSet> sets) {
+        exercise.setStatus(canCompleteExercise(exercise, sets)
+                ? WorkoutExerciseStatus.COMPLETED : WorkoutExerciseStatus.IN_PROGRESS);
+    }
+
+    private static boolean sameWeight(BigDecimal first, BigDecimal second) {
+        return first == null ? second == null : second != null && first.compareTo(second) == 0;
+    }
+
+    private static int schedulePosition(int week, int day) {
+        return (week - 1) * 3 + day;
+    }
+
+    private static Map<UUID, List<WorkoutSet>> setsByExercise(List<WorkoutSet> sets) {
+        return sets.stream().collect(Collectors.groupingBy(set -> set.getWorkoutExercise().getId()));
+    }
+
+    private static boolean isUnstarted(
+            Workout workout, Map<UUID, List<WorkoutExercise>> exercises, Map<UUID, List<WorkoutSet>> sets
+    ) {
+        if (workout.getStatus() != WorkoutStatus.PLANNED || workout.getStartedAt() != null) {
+            return false;
+        }
+        return exercises.getOrDefault(workout.getId(), List.of()).stream()
+                .noneMatch(exercise -> exercise.getStatus() != WorkoutExerciseStatus.PENDING
+                        || exercise.getCheckpointRpe() != null
+                        || sets.getOrDefault(exercise.getId(), List.of()).stream()
+                                .anyMatch(set -> set.getStatus() != WorkoutSetStatus.PENDING));
+    }
 }

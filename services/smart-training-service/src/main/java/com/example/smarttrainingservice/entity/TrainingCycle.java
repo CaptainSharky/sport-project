@@ -1,6 +1,7 @@
 package com.example.smarttrainingservice.entity;
 
 import com.example.smarttrainingservice.entity.util.CycleStatus;
+import com.example.smarttrainingservice.exception.TrainingConflictException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -14,6 +15,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.springframework.security.access.AccessDeniedException;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -46,4 +48,25 @@ public class TrainingCycle {
 
     @Column(name = "completed_at")
     private Instant completedAt;
+
+    public void requireOwner(UUID requesterId) {
+        if (!userId.equals(requesterId)) {
+            throw new AccessDeniedException("Нет доступа к тренировочному циклу");
+        }
+    }
+
+    public void requireActive() {
+        if (status != CycleStatus.ACTIVE) {
+            throw new TrainingConflictException("Тренировочный цикл не активен");
+        }
+    }
+
+    public boolean completeIfReady(long completedWorkouts, Instant now) {
+        if (completedWorkouts != 27) {
+            return false;
+        }
+        status = CycleStatus.COMPLETED;
+        completedAt = now;
+        return true;
+    }
 }

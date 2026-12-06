@@ -8,6 +8,7 @@ public record WorkoutResponse(
         UUID workoutId,
         Integer weekNumber,
         Integer dayNumber,
-        WorkoutStatus status
+        WorkoutStatus status,
+        long exerciseCount
 ) {
 }

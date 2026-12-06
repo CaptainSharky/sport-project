@@ -14,7 +14,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -40,7 +39,8 @@ class StrengthStartServiceImplTest {
         TrainingCycle cycle = new TrainingCycle();
         Exercise exercise = new Exercise();
         BigDecimal weight = new BigDecimal("82.5");
-        when(exerciseRepository.findById(1L)).thenReturn(Optional.of(exercise));
+        exercise.setId(1L);
+        when(exerciseRepository.findAllByOrderBySortOrder()).thenReturn(List.of(exercise));
         when(repository.saveAll(anyList())).thenAnswer(call -> call.getArgument(0));
 
         // when
@@ -60,8 +60,9 @@ class StrengthStartServiceImplTest {
     @Test
     void saveStrengthStarts_shouldRejectEntireBatch_whenExerciseIsMissing() {
         // given
-        when(exerciseRepository.findById(1L)).thenReturn(Optional.of(new Exercise()));
-        when(exerciseRepository.findById(2L)).thenReturn(Optional.empty());
+        Exercise exercise = new Exercise();
+        exercise.setId(1L);
+        when(exerciseRepository.findAllByOrderBySortOrder()).thenReturn(List.of(exercise));
 
         // when
         Throwable failure = catchThrowable(() -> service.saveStrengthStarts(new TrainingCycle(), List.of(
@@ -81,7 +82,7 @@ class StrengthStartServiceImplTest {
         // given
         UUID cycleId = UUID.randomUUID();
         StrengthStart start = new StrengthStart();
-        when(repository.findByTrainingCycleId(cycleId)).thenReturn(List.of(start));
+        when(repository.findByTrainingCycleIdOrderByExerciseSortOrder(cycleId)).thenReturn(List.of(start));
 
         // when
         List<StrengthStart> starts = service.getStrengthStarts(cycleId);

@@ -3,12 +3,21 @@ package com.example.smarttrainingservice.service.impl;
 import com.example.smarttrainingservice.dto.CreateTrainingCycleRequest;
 import com.example.smarttrainingservice.dto.CreateTrainingCycleResponse;
 import com.example.smarttrainingservice.dto.StrengthStartRequest;
+import com.example.smarttrainingservice.entity.Exercise;
 import com.example.smarttrainingservice.entity.RoundingSetting;
 import com.example.smarttrainingservice.entity.StrengthStart;
 import com.example.smarttrainingservice.entity.TrainingCycle;
+import com.example.smarttrainingservice.entity.Workout;
+import com.example.smarttrainingservice.entity.WorkoutExercise;
+import com.example.smarttrainingservice.entity.WorkoutSet;
 import com.example.smarttrainingservice.entity.util.CalculatedProgram;
 import com.example.smarttrainingservice.entity.util.CycleStatus;
+import com.example.smarttrainingservice.entity.util.WorkoutSetStatus;
+import com.example.smarttrainingservice.entity.util.WorkoutStatus;
 import com.example.smarttrainingservice.repository.TrainingCycleRepository;
+import com.example.smarttrainingservice.repository.WorkoutExerciseRepository;
+import com.example.smarttrainingservice.repository.WorkoutRepository;
+import com.example.smarttrainingservice.repository.WorkoutSetRepository;
 import com.example.smarttrainingservice.service.ExcelCalculationService;
 import com.example.smarttrainingservice.service.RoundingSettingService;
 import com.example.smarttrainingservice.service.StrengthStartService;
@@ -56,6 +65,12 @@ class TrainingCycleServiceImplTest {
     private ExcelCalculationService excelCalculationService;
     @Mock
     private WorkoutService workoutService;
+    @Mock
+    private WorkoutRepository workoutRepository;
+    @Mock
+    private WorkoutExerciseRepository workoutExerciseRepository;
+    @Mock
+    private WorkoutSetRepository workoutSetRepository;
     @InjectMocks
     private TrainingCycleServiceImpl service;
 
@@ -148,6 +163,8 @@ class TrainingCycleServiceImplTest {
         TrainingCycle cycle = activeCycle();
         when(repository.findById(cycleId)).thenReturn(Optional.of(cycle));
 
+        when(workoutRepository.countByTrainingCycleIdAndStatus(cycleId, WorkoutStatus.COMPLETED)).thenReturn(27L);
+
         // when
         service.completeCycle(userId, cycleId);
 
@@ -157,19 +174,21 @@ class TrainingCycleServiceImplTest {
         verify(repository).save(cycle);
     }
 
-    // completeCycle должен отклонять запрос, если цикл уже завершён.
+    // Повторный запрос сохраняет исходное время завершения.
     @Test
-    void completeCycle_shouldRejectRequest_whenCycleIsAlreadyCompleted() {
+    void completeCycle_shouldPreserveCompletionTime_whenCycleIsAlreadyCompleted() {
         // given
         TrainingCycle cycle = activeCycle();
         cycle.setStatus(CycleStatus.COMPLETED);
+        Instant completedAt = Instant.parse("2026-03-01T00:00:00Z");
+        cycle.setCompletedAt(completedAt);
         when(repository.findById(cycleId)).thenReturn(Optional.of(cycle));
 
         // when
-        Throwable failure = catchThrowable(() -> service.completeCycle(userId, cycleId));
+        service.completeCycle(userId, cycleId);
 
         // then
-        assertThat(failure).isInstanceOf(IllegalStateException.class);
+        assertThat(cycle.getCompletedAt()).isEqualTo(completedAt);
 
         verify(repository, never()).save(any());
     }
@@ -188,6 +207,81 @@ class TrainingCycleServiceImplTest {
         assertThat(activeCycle).contains(new CreateTrainingCycleResponse(
                 cycleId, 1, CycleStatus.ACTIVE, cycle.getStartedAt(), null
         ));
+    }
+
+    @Test
+    void getResults_shouldPickHighestWeightAndRepsFromSameSet_whenOlderWorkoutWasHeavier() {
+        Exercise bench = exercise(1L, "Жим штанги лёжа");
+        WorkoutExercise latest = performedExercise(bench);
+        WorkoutExercise older = performedExercise(bench);
+        mockPerformedExercises(bench, latest, older);
+        when(workoutSetRepository.findByWorkoutExerciseIdInAndBlockNumberAndStatus(
+                List.of(latest.getId()), 2, WorkoutSetStatus.COMPLETED)).thenReturn(List.of(
+                        completedSet(latest, "95", 5),
+                        completedSet(latest, "95.00", 6),
+                        completedSet(latest, "85", 8)));
+
+        var result = service.getResults(userId, cycleId).exercises().getFirst();
+
+        assertThat(result.recommendedWeight()).isEqualByComparingTo("95");
+        assertThat(result.recommendedReps()).isEqualTo(6);
+    }
+
+    @Test
+    void getResults_shouldRankByActualRepsAndPreserveResult_whenExerciseUsesBodyWeight() {
+        Exercise pullups = exercise(2L, "Подтягивания (собственный вес)");
+        WorkoutExercise latest = performedExercise(pullups);
+        mockPerformedExercises(pullups, latest);
+        when(workoutSetRepository.findByWorkoutExerciseIdInAndBlockNumberAndStatus(
+                List.of(latest.getId()), 2, WorkoutSetStatus.COMPLETED)).thenReturn(List.of(
+                        completedSet(latest, "15", 7),
+                        completedSet(latest, null, 12),
+                        completedSet(latest, null, 10)));
+
+        var result = service.getResults(userId, cycleId).exercises().getFirst();
+
+        assertThat(result.recommendedWeight()).isNull();
+        assertThat(result.recommendedReps()).isEqualTo(12);
+    }
+
+    private void mockPerformedExercises(Exercise exercise, WorkoutExercise... performed) {
+        TrainingCycle cycle = activeCycle();
+        cycle.setStatus(CycleStatus.COMPLETED);
+        when(repository.findById(cycleId)).thenReturn(Optional.of(cycle));
+        StrengthStart start = new StrengthStart();
+        start.setExercise(exercise);
+        start.setWeight(BigDecimal.TEN);
+        start.setRepetitions(5);
+        when(strengthStartService.getStrengthStarts(cycleId)).thenReturn(List.of(start));
+        when(workoutExerciseRepository.findPerformedExercises(
+                cycleId, WorkoutStatus.COMPLETED, WorkoutSetStatus.COMPLETED)).thenReturn(List.of(performed));
+    }
+
+    private static Exercise exercise(long id, String name) {
+        Exercise exercise = new Exercise();
+        exercise.setId(id);
+        exercise.setName(name);
+        return exercise;
+    }
+
+    private static WorkoutExercise performedExercise(Exercise exercise) {
+        Workout workout = new Workout();
+        workout.setId(UUID.randomUUID());
+        WorkoutExercise performed = new WorkoutExercise();
+        performed.setId(UUID.randomUUID());
+        performed.setWorkout(workout);
+        performed.setExercise(exercise);
+        return performed;
+    }
+
+    private static WorkoutSet completedSet(WorkoutExercise exercise, String weight, int reps) {
+        WorkoutSet set = new WorkoutSet();
+        set.setWorkoutExercise(exercise);
+        set.setStatus(WorkoutSetStatus.COMPLETED);
+        set.setBlockNumber(2);
+        set.setActualWeight(weight == null ? null : new BigDecimal(weight));
+        set.setActualReps(reps);
+        return set;
     }
 
     private TrainingCycle activeCycle() {
