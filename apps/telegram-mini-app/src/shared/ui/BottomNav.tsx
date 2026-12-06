@@ -18,7 +18,7 @@ const items = [
   {
     label: 'Прогресс',
     icon: 'chart-no-axes-combined',
-    path: null,
+    path: '/progress',
   },
   { label: 'Профиль', icon: 'user', path: '/profile' },
 
@@ -35,7 +35,9 @@ export function BottomNav() {
     ? 1
     : location.pathname.startsWith('/profile')
       ? 4
-      : -1;
+      : location.pathname.startsWith('/progress')
+        ? 3
+        : -1;
 
   return (
     <Box

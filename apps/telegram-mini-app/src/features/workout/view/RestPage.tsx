@@ -1,30 +1,20 @@
 import { useEffect, useState } from 'react';
 import { Box, Typography } from '@mui/material';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
 import { AppIcon } from '../../../shared/ui/AppIcon';
 import { PrimaryButton } from '../../../shared/ui/PrimaryButton';
 import { WorkoutShell } from '../../../shared/ui/WorkoutShell';
 import { useWorkout } from '../model/WorkoutContext';
-import { getWorkoutExercises } from '../model/workoutData';
+import { exerciseStage } from '../model/workoutFlow';
 
 export function RestPage() {
   const navigate = useNavigate();
 
-  const { day: dayParam } = useParams();
-  const day = Number(dayParam);
-
-  const {
-    saved,
-    lastExerciseId,
-    restUntil,
-    clearRest,
-  } = useWorkout();
-
-  const exercise = getWorkoutExercises(day).find(
-    (item) => item.id === lastExerciseId
-  );
-
-  const savedCount = saved[lastExerciseId]?.length ?? 0;
+  const { workout, rest } = useWorkout();
+  const exercise = workout.exercises.find(item => item.id === rest?.exerciseId);
+  const restUntil = rest?.until;
+  const sets = exercise?.sets.filter(set => set.blockNumber === rest?.block) ?? [];
+  const savedCount = sets.filter(set => set.status === 'COMPLETED').length;
   const [remaining, setRemaining] = useState(() => Math.max(0, Math.ceil(((restUntil ?? Date.now()) - Date.now()) / 1000)));
   useEffect(() => {
     function update() { setRemaining(Math.max(0, Math.ceil(((restUntil ?? Date.now()) - Date.now()) / 1000))); }
@@ -33,12 +23,12 @@ export function RestPage() {
     return () => window.clearInterval(interval);
   }, [restUntil]);
 
-  function continueWorkout() {
-    clearRest();
+  if (!rest || !exercise || workout.status !== 'IN_PROGRESS') return <Navigate to={`/workout/${workout.id}/active`} replace />;
+  const base = `/workout/${workout.id}/exercise/${exercise.id}`;
+  const stage = exerciseStage(exercise);
 
-    navigate(
-      `/workout/${day}/exercise/${lastExerciseId}`
-    );
+  function continueWorkout() {
+    navigate(stage === 'work' ? base : `${base}/${stage}`, { replace: true });
   }
 
   const time = `${String(Math.floor(remaining / 60)).padStart(2, '0')}:${String(remaining % 60).padStart(2, '0')}`;
@@ -47,7 +37,7 @@ export function RestPage() {
       <Box sx={{ textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', pt: 4 }}>
         <Box sx={{ bgcolor: '#314D36', color: 'primary.main', width: 82, height: 82, display: 'grid', placeItems: 'center', borderRadius: '50%', mb: 2 }}><AppIcon name="circle-check" size={38} /></Box>
         <Typography component="h1" sx={{ fontSize: 27, fontWeight: 700, mb: 1.5 }}>Подход сохранён!</Typography>
-        <Typography sx={{ fontSize: 15, color: 'text.secondary', lineHeight: 1.4, mb: 3 }}>Отдохни перед следующим рабочим подходом.</Typography>
+        <Typography sx={{ fontSize: 15, color: 'text.secondary', lineHeight: 1.4, mb: 3 }}>Отдохни перед продолжением тренировки.</Typography>
 
         <Typography
           sx={{
@@ -57,8 +47,8 @@ export function RestPage() {
             mb: 2,
           }}
         >
-          {exercise?.name}: записано {savedCount} из{' '}
-          {exercise?.setCount ?? 0}
+          {exercise.exerciseName}: записано {savedCount} из{' '}
+          {sets.length}
         </Typography>
 
         <Box sx={{ width: 188, height: 188, border: '5px solid #C8F866', borderRadius: '50%', display: 'grid', placeContent: 'center', mb: 3 }}>

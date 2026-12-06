@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, apiRequest } from './apiClient';
 
+vi.mock('./apiConfig', () => ({ API_URL: '/api/v1' }));
+
 afterEach(() => vi.unstubAllGlobals());
 
 describe('API client', () => {

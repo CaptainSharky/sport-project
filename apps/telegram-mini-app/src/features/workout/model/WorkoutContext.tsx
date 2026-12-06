@@ -1,337 +1,83 @@
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { Outlet, useLocation, useParams } from 'react-router-dom';
+import { trainingApi } from '../../../shared/api/trainingApi';
+import type { SetResult } from '../../../shared/api/trainingTypes';
+import { useApiResource } from '../../../shared/api/useApiResource';
+import { confirmedWrite } from '../../../shared/api/writeConfirmation';
+import { RequestStatus } from '../../../shared/ui/RequestStatus';
+import { WorkoutShell } from '../../../shared/ui/WorkoutShell';
+import { availableSet, exerciseStage } from './workoutFlow';
 
-import {
-  createContext,
-  useContext,
-  useState,
-  useEffect,
-  type ReactNode,
-} from 'react';
-
-import {
-  getWorkoutExercises,
-  type SavedSet,
-} from './workoutData';
-
-type SavedWorkout = Record<number, SavedSet[]>;
-
-type ExerciseTest = {
-  testSet?: SavedSet;
-  rpe?: number;
-};
-
-type WorkoutTests = Record<number, ExerciseTest>;
-
-type GlobalExerciseTests = Record<string, ExerciseTest>;
-
-const EXERCISE_TESTS_STORAGE_KEY =
-  'smart-strength-exercise-tests-v1';
-
-type WorkoutState = {
-  selectedWeek: number;
-  setSelectedWeek: (week: number) => void;
-
-  activeDay: number;
-  started: boolean;
-  finished: boolean;
-
-  saved: SavedWorkout;
-
-  exerciseTests: WorkoutTests;
-
-  saveTestSet: (id: number, set: SavedSet) => void;
-  saveRpe: (id: number, rpe: number) => void;
-
-  hasExerciseRpe: (id: number) => boolean;
-  isExerciseDone: (id: number) => boolean;
-
-  lastExerciseId: number;
-  restUntil: number | null;
-
-  completedWorkouts: Record<string, boolean>;
-
-  isWorkoutDone: (week: number, day: number) => boolean;
-
-  start: (day: number) => void;
-  finish: () => void;
-  finishTestWorkout: () => void;
-
-  saveSet: (id: number, set: SavedSet) => void;
-  clearRest: () => void;
-
-  complete: boolean;
-};
-
-const WorkoutContext = createContext<WorkoutState | null>(
-  null
-);
-
-export function WorkoutProvider({
-  children,
-}: {
-  children: ReactNode;
-}) {
-  const [selectedWeek, setSelectedWeek] = useState(1);
-  const [activeDay, setActiveDay] = useState(3);
-
-  const [started, setStarted] = useState(false);
-
-  const [savedByWorkout, setSavedByWorkout] = useState<
-    Record<string, SavedWorkout>
-  >({});
-
-  const [globalExerciseTests, setGlobalExerciseTests] =
-    useState<GlobalExerciseTests>(() => {
-      try {
-        const stored = localStorage.getItem(
-          EXERCISE_TESTS_STORAGE_KEY
-        );
-
-        return stored ? JSON.parse(stored) : {};
-      } catch {
-        return {};
-      }
-    });
+function useWorkoutState(workoutId: string) {
+  const resource = useApiResource(workoutId, signal => trainingApi.workout(workoutId, signal));
+  const [rest, setRest] = useState<{ until: number; exerciseId: string; block: number } | null>(null);
+  const { pathname } = useLocation();
+  const read = () => trainingApi.workout(workoutId);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(
-        EXERCISE_TESTS_STORAGE_KEY,
-        JSON.stringify(globalExerciseTests)
-      );
-    } catch {
-      // Продолжаем работу, если хранилище недоступно.
-    }
-  }, [globalExerciseTests]);
+    if (!pathname.endsWith('/rest')) setRest(null);
+  }, [pathname]);
 
-  const [completedWorkouts, setCompletedWorkouts] = useState<
-    Record<string, boolean>
-  >({});
-
-  const [lastExerciseId, setLastExerciseId] = useState(3);
-
-  const [restUntil, setRestUntil] = useState<number | null>(
-    null
-  );
-
-  // Уникальный ключ: неделя + день тренировки.
-  const workoutKey = `${selectedWeek}:${activeDay}`;
-
-  const saved = savedByWorkout[workoutKey] ?? {};
-
-  const exercises = getWorkoutExercises(activeDay);
-
-  const exerciseTests: WorkoutTests = {};
-
-  for (const exercise of exercises) {
-    const test = globalExerciseTests[exercise.name];
-
-    if (test) {
-      exerciseTests[exercise.id] = test;
-    }
+  async function start() {
+    resource.replace(await confirmedWrite(read, () => trainingApi.startWorkout(workoutId), data => data.status === 'IN_PROGRESS'));
   }
 
-  const complete =
-    exercises.length > 0 &&
-    exercises.every(
-      (exercise) => isExerciseDone(exercise.id)
-    );
-
-  const finished = Boolean(
-    completedWorkouts[workoutKey]
-  );
-
-  function isWorkoutDone(week: number, day: number) {
-    return Boolean(
-      completedWorkouts[`${week}:${day}`]
-    );
-  }
-
-  function start(day: number) {
-    setActiveDay(day);
-    setStarted(true);
-    setRestUntil(null);
-  }
-
-  function finish() {
-    if (!complete) return;
-
-    setCompletedWorkouts((previous) => ({
-      ...previous,
-      [workoutKey]: true,
-    }));
-
-    setStarted(false);
-    setRestUntil(null);
-  }
-
-  function finishTestWorkout() {
-    if (selectedWeek !== 1) return;
-
-    setCompletedWorkouts((previous) => ({
-      ...previous,
-      '1:1': true,
-    }));
-
-    setStarted(false);
-    setRestUntil(null);
-  }
-
-  function saveTestSet(id: number, set: SavedSet) {
-    const exercise = exercises.find(
-      (item) => item.id === id
-    );
-
-    if (!exercise) return;
-
-    if (hasExerciseRpe(id)) return;
-
-    if ((saved[id]?.length ?? 0) > 0) return;
-
-    if (
-      !Number.isFinite(set.weight) ||
-      !Number.isInteger(set.reps) ||
-      set.weight < 0 ||
-      set.reps <= 0
-    ) {
-      return;
-    }
-
-    setGlobalExerciseTests((previous) => ({
-      ...previous,
-      [exercise.name]: {
-        testSet: set,
-      },
-    }));
-  }
-
-  function saveRpe(id: number, rpe: number) {
-    const exercise = exercises.find(
-      (item) => item.id === id
-    );
-
-    if (!exercise) return;
-
-    if (!exerciseTests[id]?.testSet) return;
-
-    if (hasExerciseRpe(id)) return;
-
-    if ((saved[id]?.length ?? 0) > 0) return;
-
-    if (
-      !Number.isFinite(rpe) ||
-      rpe < 6 ||
-      rpe > 10
-    ) {
-      return;
-    }
-
-    setGlobalExerciseTests((previous) => ({
-      ...previous,
-      [exercise.name]: {
-        ...previous[exercise.name],
-        rpe,
-      },
-    }));
-  }
-
-  function hasExerciseRpe(id: number) {
-    return (
-      exerciseTests[id]?.testSet !== undefined &&
-      exerciseTests[id]?.rpe !== undefined
-    );
-  }
-
-  function isExerciseDone(id: number) {
-    const exercise = exercises.find(
-      (item) => item.id === id
-    );
-
-    if (!exercise) return false;
-
-    return (
-      hasExerciseRpe(id) &&
-      (saved[id]?.length ?? 0) >= exercise.setCount
-    );
-  }
-
-  function saveSet(id: number, set: SavedSet) {
-    if (!hasExerciseRpe(id)) return;
-
-    const exercise = exercises.find(
-      (item) => item.id === id
-    );
-
-    if (!exercise) return;
-
-    if (
-      (saved[id]?.length ?? 0) >= exercise.setCount
-    ) {
-      return;
-    }
-
-    setSavedByWorkout((previous) => {
-      const currentWorkout =
-        previous[workoutKey] ?? {};
-
-      return {
-        ...previous,
-        [workoutKey]: {
-          ...currentWorkout,
-          [id]: [
-            ...(currentWorkout[id] ?? []),
-            set,
-          ],
-        },
-      };
+  async function saveSet(exerciseId: string, setId: string, result: SetResult) {
+    let block = 0;
+    const data = await confirmedWrite(read, () => trainingApi.saveSet(setId, result), current => {
+      const exercise = current.exercises.find(exercise => exercise.id === exerciseId);
+      const set = exercise?.sets.find(set => set.id === setId);
+      if (!set || !exercise) throw new Error('Подход больше недоступен.');
+      block = set.blockNumber;
+      if (set.status === 'COMPLETED') {
+        if (set.actualWeight === result.actualWeight && set.actualReps === result.actualReps) return true;
+        resource.replace(current);
+        throw new Error('Подход уже сохранён с другими значениями.');
+      }
+      if (current.status !== 'IN_PROGRESS' || availableSet(exercise)?.id !== setId) {
+        resource.replace(current);
+        throw new Error('Этот подход пока недоступен. Проверь порядок подходов и расчёт плана.');
+      }
+      return false;
     });
-
-    setLastExerciseId(id);
-    setRestUntil(Date.now() + 180_000);
+    resource.replace(data);
+    setRest({ until: Date.now() + 180_000, exerciseId, block });
   }
 
-  function clearRest() {
-    setRestUntil(null);
+  async function saveRpe(exerciseId: string, rpe: number) {
+    const data = await confirmedWrite(read, () => trainingApi.saveRpe(exerciseId, rpe), current => {
+      const exercise = current.exercises.find(exercise => exercise.id === exerciseId);
+      if (!exercise) throw new Error('Упражнение больше недоступно.');
+      if (exercise.checkpointRpe === rpe) return true;
+      if (current.status !== 'IN_PROGRESS' || exerciseStage(exercise) !== 'rpe') {
+        resource.replace(current);
+        throw new Error('Ввод RPE сейчас недоступен.');
+      }
+      return false;
+    });
+    resource.replace(data);
   }
 
-  return (
-    <WorkoutContext.Provider
-      value={{
-        selectedWeek,
-        setSelectedWeek,
-        activeDay,
-        started,
-        finished,
-        saved,
-        exerciseTests,
-        saveTestSet,
-        saveRpe,
-        hasExerciseRpe,
-        isExerciseDone,
-        lastExerciseId,
-        restUntil,
-        completedWorkouts,
-        isWorkoutDone,
-        start,
-        finish,
-        finishTestWorkout,
-        saveSet,
-        clearRest,
-        complete,
-      }}
-    >
-      {children}
-    </WorkoutContext.Provider>
-  );
+  return { resource, rest, start, saveSet, saveRpe };
+}
+
+const WorkoutContext = createContext<ReturnType<typeof useWorkoutState> | null>(null);
+
+function WorkoutProvider({ workoutId, children }: { workoutId: string; children: ReactNode }) {
+  const state = useWorkoutState(workoutId);
+  if (!state.resource.data) {
+    return <WorkoutShell><RequestStatus {...state.resource} /></WorkoutShell>;
+  }
+  return <WorkoutContext.Provider value={state}>{children}</WorkoutContext.Provider>;
+}
+
+export function WorkoutRoute() {
+  const { workoutId = '' } = useParams();
+  return <WorkoutProvider key={workoutId} workoutId={workoutId}><Outlet /></WorkoutProvider>;
 }
 
 export function useWorkout() {
-  const context = useContext(WorkoutContext);
-
-  if (!context) {
-    throw new Error(
-      'useWorkout must be inside WorkoutProvider'
-    );
-  }
-
-  return context;
+  const state = useContext(WorkoutContext);
+  if (!state?.resource.data) throw new Error('Тренировка ещё не загружена.');
+  return { ...state, workout: state.resource.data };
 }
