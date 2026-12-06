@@ -31,6 +31,10 @@ final class TrainingCycleTestFixture {
                         {"exerciseId": %d, "weight": %d, "repetitions": %d}
                         """.formatted(exercises.get(i).getId(), weights[i], reps[i]))
                 .collect(Collectors.joining(","));
+        return createCycle(mvc, userId, 1, starts);
+    }
+
+    static String createCycle(MockMvc mvc, UUID userId, int cycleNumber, String starts) throws Exception {
         MvcResult created = mvc.perform(post("/api/training-cycles")
                         .header("X-User-Id", userId)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -39,7 +43,7 @@ final class TrainingCycleTestFixture {
                                 """.formatted(starts)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").isString())
-                .andExpect(jsonPath("$.cycleNumber").value(1))
+                .andExpect(jsonPath("$.cycleNumber").value(cycleNumber))
                 .andExpect(jsonPath("$.status").value("ACTIVE"))
                 .andExpect(jsonPath("$.startedAt").exists())
                 .andReturn();

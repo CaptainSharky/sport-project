@@ -26,4 +26,8 @@ public class Exercise {
 
     @Column(name = "sort_order", nullable = false)
     private Integer sortOrder;
+
+    public boolean usesBodyWeight() {
+        return "Подтягивания (собственный вес)".equals(name);
+    }
 }

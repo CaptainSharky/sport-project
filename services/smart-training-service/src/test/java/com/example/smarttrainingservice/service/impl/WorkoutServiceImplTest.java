@@ -126,18 +126,16 @@ class WorkoutServiceImplTest {
         assertThat(set.getPlannedReps()).isEqualTo(6);
     }
 
-    // completeSet должен завершать упражнение и тренировку, если последний подход выполнен после ввода RPE.
+    // Последний подход завершает упражнение. Тренировка завершается отдельным запросом.
     @Test
-    void completeSet_shouldCompleteExerciseAndWorkout_whenLastSetIsCompletedAfterRpe() {
+    void completeSet_shouldCompleteOnlyExercise_whenLastSetIsCompletedAfterRpe() {
         // given
+        workout.setStatus(WorkoutStatus.IN_PROGRESS);
         WorkoutSet set = workoutSet(2, 1, WorkoutSetStatus.PENDING);
         workoutExercise.setCheckpointRpe(new BigDecimal("8"));
         when(workoutSetRepository.findById(set.getId())).thenReturn(Optional.of(set));
-        when(workoutSetRepository.findByWorkoutExerciseIdOrderBySetNumber(workoutExercise.getId()))
+        when(workoutSetRepository.findByWorkoutExerciseIdOrderByBlockNumberAscSetNumberAsc(workoutExercise.getId()))
                 .thenReturn(List.of(set));
-        when(workoutExerciseRepository.findByWorkoutIdOrderByPosition(workout.getId()))
-                .thenReturn(List.of(workoutExercise));
-
         // when
         service.completeSet(userId, set.getId(), new CompleteWorkoutSetRequest(new BigDecimal("70"), 6));
 
@@ -147,10 +145,8 @@ class WorkoutServiceImplTest {
         assertThat(set.getCompletedAt()).isNotNull();
         assertThat(set.getStatus()).isEqualTo(WorkoutSetStatus.COMPLETED);
         assertThat(workoutExercise.getStatus()).isEqualTo(WorkoutExerciseStatus.COMPLETED);
-        assertThat(workout.getStatus()).isEqualTo(WorkoutStatus.COMPLETED);
-        verify(workoutSetRepository).save(set);
-        verify(workoutExerciseRepository).save(workoutExercise);
-        verify(workoutRepository).save(workout);
+        assertThat(workout.getStatus()).isEqualTo(WorkoutStatus.IN_PROGRESS);
+        assertThat(workout.getCompletedAt()).isNull();
     }
 
     // completeSet должен отказывать в доступе, если подход принадлежит другому пользователю.
@@ -175,6 +171,7 @@ class WorkoutServiceImplTest {
     @Test
     void completeSet_shouldRejectRequest_whenSetIsAlreadyCompleted() {
         // given
+        workout.setStatus(WorkoutStatus.IN_PROGRESS);
         WorkoutSet set = workoutSet(1, 1, WorkoutSetStatus.COMPLETED);
         when(workoutSetRepository.findById(set.getId())).thenReturn(Optional.of(set));
 
@@ -192,8 +189,9 @@ class WorkoutServiceImplTest {
     @Test
     void submitCheckpointRpe_shouldRejectRpe_whenFirstBlockHasPendingSets() {
         // given
+        workout.setStatus(WorkoutStatus.IN_PROGRESS);
         when(workoutExerciseRepository.findById(workoutExercise.getId())).thenReturn(Optional.of(workoutExercise));
-        when(workoutSetRepository.findByWorkoutExerciseIdOrderBySetNumber(workoutExercise.getId()))
+        when(workoutSetRepository.findByWorkoutExerciseIdOrderByBlockNumberAscSetNumberAsc(workoutExercise.getId()))
                 .thenReturn(List.of(workoutSet(1, 1, WorkoutSetStatus.PENDING)));
 
         // when
@@ -211,6 +209,7 @@ class WorkoutServiceImplTest {
     @Test
     void submitCheckpointRpe_shouldUpdateOnlyEligibleSets_whenFirstBlockIsCompleted() {
         // given
+        workout.setStatus(WorkoutStatus.IN_PROGRESS);
         BigDecimal rpe = new BigDecimal("8");
         WorkoutSet first = workoutSet(1, 1, WorkoutSetStatus.COMPLETED);
         WorkoutSet pending = workoutSet(2, 2, WorkoutSetStatus.PENDING);
@@ -221,7 +220,7 @@ class WorkoutServiceImplTest {
         List<StrengthStart> starts = List.of(new StrengthStart());
         List<RoundingSetting> settings = List.of(new RoundingSetting());
         when(workoutExerciseRepository.findById(workoutExercise.getId())).thenReturn(Optional.of(workoutExercise));
-        when(workoutSetRepository.findByWorkoutExerciseIdOrderBySetNumber(workoutExercise.getId())).thenReturn(sets);
+        when(workoutSetRepository.findByWorkoutExerciseIdOrderByBlockNumberAscSetNumberAsc(workoutExercise.getId())).thenReturn(sets);
         when(workoutExerciseRepository.findByWorkoutTrainingCycleIdAndCheckpointRpeIsNotNull(cycle.getId()))
                 .thenReturn(List.of(workoutExercise));
         when(strengthStartService.getStrengthStarts(cycle.getId())).thenReturn(starts);
@@ -230,8 +229,10 @@ class WorkoutServiceImplTest {
                 .thenReturn(programWith(plannedSet(1, 1, "90"), plannedSet(2, 2, "70"), plannedSet(2, 3, "70")));
         when(workoutRepository.findByTrainingCycleIdOrderByWeekNumberAscDayNumber(cycle.getId()))
                 .thenReturn(List.of(workout));
-        when(workoutExerciseRepository.findByWorkoutIdOrderByPosition(workout.getId()))
+        when(workoutExerciseRepository.findByWorkoutTrainingCycleIdOrderByPosition(cycle.getId()))
                 .thenReturn(List.of(workoutExercise));
+        when(workoutSetRepository.findByWorkoutExerciseWorkoutTrainingCycleIdOrderByBlockNumberAscSetNumberAsc(cycle.getId()))
+                .thenReturn(sets);
 
         // when
         service.submitCheckpointRpe(userId, workoutExercise.getId(), rpe);
@@ -242,8 +243,6 @@ class WorkoutServiceImplTest {
         assertThat(pending.getPlannedWeight()).isEqualByComparingTo("70");
         assertThat(pending.getPlannedReps()).isEqualTo(6);
         assertThat(completed.getPlannedWeight()).isEqualByComparingTo("75");
-        verify(workoutExerciseRepository).save(workoutExercise);
-        verify(workoutSetRepository).saveAll(sets);
     }
 
     // updatePlannedSets должен отклонять обновление, если структура подходов не совпадает.
@@ -252,9 +251,9 @@ class WorkoutServiceImplTest {
         // given
         when(workoutRepository.findByTrainingCycleIdOrderByWeekNumberAscDayNumber(cycle.getId()))
                 .thenReturn(List.of(workout));
-        when(workoutExerciseRepository.findByWorkoutIdOrderByPosition(workout.getId()))
+        when(workoutExerciseRepository.findByWorkoutTrainingCycleIdOrderByPosition(cycle.getId()))
                 .thenReturn(List.of(workoutExercise));
-        when(workoutSetRepository.findByWorkoutExerciseIdOrderBySetNumber(workoutExercise.getId()))
+        when(workoutSetRepository.findByWorkoutExerciseWorkoutTrainingCycleIdOrderByBlockNumberAscSetNumberAsc(cycle.getId()))
                 .thenReturn(List.of(workoutSet(1, 1, WorkoutSetStatus.PENDING)));
 
         // when
@@ -271,15 +270,15 @@ class WorkoutServiceImplTest {
     void getTrainingProgram_shouldReturnWorkouts_whenUserOwnsCycle() {
         // given
         when(trainingCycleRepository.findById(cycle.getId())).thenReturn(Optional.of(cycle));
-        when(workoutRepository.findByTrainingCycleIdOrderByWeekNumberAscDayNumber(cycle.getId()))
-                .thenReturn(List.of(workout));
+        WorkoutResponse response = new WorkoutResponse(workout.getId(), 1, 1, WorkoutStatus.PLANNED, 1);
+        when(workoutRepository.findProgramWorkouts(cycle.getId())).thenReturn(List.of(response));
 
         // when
         var program = service.getTrainingProgram(userId, cycle.getId());
 
         // then
         assertThat(program.cycleId()).isEqualTo(cycle.getId());
-        assertThat(program.workouts()).containsExactly(new WorkoutResponse(workout.getId(), 1, 1, WorkoutStatus.PLANNED));
+        assertThat(program.workouts()).containsExactly(response);
     }
 
     // getWorkoutDetails должен отказывать в доступе, если тренировка принадлежит другому пользователю.
@@ -301,8 +300,7 @@ class WorkoutServiceImplTest {
     void changeRoundingSetting_shouldSaveStepWithoutRecalculating_whenUserHasNoActiveCycle() {
         // given
         BigDecimal step = new BigDecimal("7.5");
-        TrainingCycle completed = TrainingCycle.builder().status(CycleStatus.COMPLETED).build();
-        when(trainingCycleRepository.findByUserIdOrderByCycleNumberDesc(userId)).thenReturn(List.of(completed));
+        when(trainingCycleRepository.findByUserIdAndStatus(userId, CycleStatus.ACTIVE)).thenReturn(Optional.empty());
 
         // when
         service.changeRoundingSetting(userId, exercise.getId(), step);
@@ -310,6 +308,48 @@ class WorkoutServiceImplTest {
         // then
         verify(roundingSettingService).updateSetting(userId, exercise.getId(), step);
         verifyNoInteractions(excelCalculationService, strengthStartService, workoutRepository);
+    }
+
+    @Test
+    void startWorkout_shouldKeepTimestampAndResults_whenRetried() {
+        when(workoutRepository.findById(workout.getId())).thenReturn(Optional.of(workout));
+
+        service.startWorkout(userId, workout.getId());
+        var startedAt = workout.getStartedAt();
+        service.startWorkout(userId, workout.getId());
+
+        assertThat(workout.getStatus()).isEqualTo(WorkoutStatus.IN_PROGRESS);
+        assertThat(startedAt).isNotNull();
+        assertThat(workout.getStartedAt()).isEqualTo(startedAt);
+        verifyNoInteractions(workoutExerciseRepository, workoutSetRepository);
+    }
+
+    @Test
+    void submitCheckpointRpe_shouldRejectRpe_whenExerciseHasOnlyWorkingSets() {
+        workout.setStatus(WorkoutStatus.IN_PROGRESS);
+        WorkoutSet working = workoutSet(2, 1, WorkoutSetStatus.PENDING);
+        when(workoutExerciseRepository.findById(workoutExercise.getId())).thenReturn(Optional.of(workoutExercise));
+        when(workoutSetRepository.findByWorkoutExerciseIdOrderByBlockNumberAscSetNumberAsc(workoutExercise.getId()))
+                .thenReturn(List.of(working));
+
+        assertThat(catchThrowable(() -> service.submitCheckpointRpe(userId, workoutExercise.getId(), BigDecimal.TEN)))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(workoutExercise.getCheckpointRpe()).isNull();
+        verifyNoInteractions(excelCalculationService);
+    }
+
+    @Test
+    void completeSet_shouldCompleteExercise_whenExerciseHasOnlyWorkingSets() {
+        workout.setStatus(WorkoutStatus.IN_PROGRESS);
+        WorkoutSet working = workoutSet(2, 1, WorkoutSetStatus.PENDING);
+        when(workoutSetRepository.findById(working.getId())).thenReturn(Optional.of(working));
+        when(workoutSetRepository.findByWorkoutExerciseIdOrderByBlockNumberAscSetNumberAsc(workoutExercise.getId()))
+                .thenReturn(List.of(working));
+
+        service.completeSet(userId, working.getId(), new CompleteWorkoutSetRequest(BigDecimal.ZERO, 6));
+
+        assertThat(working.getStatus()).isEqualTo(WorkoutSetStatus.COMPLETED);
+        assertThat(workoutExercise.getStatus()).isEqualTo(WorkoutExerciseStatus.COMPLETED);
     }
 
     private WorkoutSet workoutSet(int block, int number, WorkoutSetStatus status) {

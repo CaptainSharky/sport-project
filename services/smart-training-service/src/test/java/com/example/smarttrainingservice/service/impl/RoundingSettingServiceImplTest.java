@@ -4,6 +4,7 @@ import com.example.smarttrainingservice.entity.Exercise;
 import com.example.smarttrainingservice.entity.RoundingSetting;
 import com.example.smarttrainingservice.repository.ExerciseRepository;
 import com.example.smarttrainingservice.repository.RoundingSettingRepository;
+import com.example.smarttrainingservice.repository.TrainingCycleRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -33,6 +34,8 @@ class RoundingSettingServiceImplTest {
     private RoundingSettingRepository repository;
     @Mock
     private ExerciseRepository exerciseRepository;
+    @Mock
+    private TrainingCycleRepository trainingCycleRepository;
     @InjectMocks
     private RoundingSettingServiceImpl service;
 
