@@ -1,24 +1,24 @@
-import {
-  useEffect,
-  useState,
-  type Dispatch,
-  type SetStateAction,
-} from 'react';
+import { useState } from 'react';
 import { Box, Typography } from '@mui/material';
 import { useNavigate, useParams } from 'react-router-dom';
+
 import { AppIcon } from '../../../shared/ui/AppIcon';
 import { PrimaryButton } from '../../../shared/ui/PrimaryButton';
 import { WorkoutShell } from '../../../shared/ui/WorkoutShell';
-import { getWorkoutExercises } from '../model/workoutData';
-import { useWorkout } from '../model/WorkoutContext';
+
+import { completeWorkoutSet } from '../../../shared/api/trainingApi';
+import type { WorkoutSetResponse } from '../../../shared/api/trainingApiTypes';
+
+import { useWorkoutDetails } from '../model/useWorkoutDetails';
 
 type StepperProps = {
   title: string;
   value: number;
-  setValue: Dispatch<SetStateAction<number>>;
+  setValue: (value: number) => void;
   step: number;
   min: number;
   max: number;
+  disabled?: boolean;
 };
 
 function Stepper({
@@ -28,22 +28,23 @@ function Stepper({
   step,
   min,
   max,
+  disabled = false,
 }: StepperProps) {
   function decrease() {
-    setValue((previous) =>
+    setValue(
       Math.max(
         min,
-        Number((previous - step).toFixed(1))
-      )
+        Number((value - step).toFixed(2)),
+      ),
     );
   }
 
   function increase() {
-    setValue((previous) =>
+    setValue(
       Math.min(
         max,
-        Number((previous + step).toFixed(1))
-      )
+        Number((value + step).toFixed(2)),
+      ),
     );
   }
 
@@ -89,7 +90,7 @@ function Stepper({
           component="button"
           type="button"
           aria-label={`Уменьшить ${title}`}
-          disabled={value <= min}
+          disabled={disabled || value <= min}
           onClick={decrease}
           sx={{
             width: 35,
@@ -113,7 +114,7 @@ function Stepper({
           component="button"
           type="button"
           aria-label={`Увеличить ${title}`}
-          disabled={value >= max}
+          disabled={disabled || value >= max}
           onClick={increase}
           sx={{
             width: 35,
@@ -137,115 +138,356 @@ function Stepper({
   );
 }
 
+function formatRecommendation(set: WorkoutSetResponse) {
+  const weight =
+    set.plannedWeight != null
+      ? `${set.plannedWeight} кг`
+      : set.plannedWeightText;
 
+  const reps =
+    set.plannedReps != null
+      ? `${set.plannedReps} повторений`
+      : set.plannedRepsText;
 
-export function ExerciseSetsPage() {
-  const navigate = useNavigate();
-
-  const { day: dayParam, id } = useParams();
-
-  const day = Number(dayParam);
-  const exerciseId = Number(id);
-
-  const exercise = getWorkoutExercises(day).find(
-    (item) => item.id === exerciseId
+  return (
+    [weight, reps].filter(Boolean).join(' × ') ||
+    'Рекомендация не указана'
   );
+}
 
-  const {
-    selectedWeek,
-    activeDay,
-    saved,
-    saveSet,
-    exerciseTests,
-    hasExerciseRpe,
-    clearRest,
-  } = useWorkout();
+function formatActual(set: WorkoutSetResponse) {
+  return set.actualWeight == null
+    ? `${set.actualReps ?? '—'} повторений`
+    : `${set.actualWeight} кг × ${set.actualReps ?? '—'}`;
+}
 
-  const savedCount =
-    exercise && activeDay === day
-      ? (saved[exercise.id]?.length ?? 0)
-      : 0;
-
-  const rpeSaved = hasExerciseRpe(exerciseId);
-
-  const currentRpe = exerciseTests[exerciseId]?.rpe;
-
-  const basePath =
-    `/workout/${day}/exercise/${exerciseId}`;
-
-  const [opened, setOpened] = useState(false);
-
+function WorkingSetForm({
+  set,
+  onSaved,
+}: {
+  set: WorkoutSetResponse;
+  onSaved: () => void;
+}) {
   const [weight, setWeight] = useState(
-    exercise?.targetWeight ?? 0
+    set.plannedWeight ?? 0,
   );
 
   const [reps, setReps] = useState(
-    exercise?.targetReps ?? 5
+    set.plannedReps ?? 1,
   );
 
-  useEffect(() => {
-    setWeight(exercise?.targetWeight ?? 0);
-    setReps(exercise?.targetReps ?? 5);
-    setOpened(false);
-  }, [
-    exercise?.id,
-    day,
-    selectedWeek,
-    exercise?.targetWeight,
-    exercise?.targetReps,
-  ]);
+  const [withWeight, setWithWeight] = useState(
+    set.plannedWeight != null,
+  );
 
-  if (!exercise || activeDay !== day) {
+  const [repsConfirmed, setRepsConfirmed] = useState(
+    set.plannedReps != null,
+  );
+
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  async function handleSave() {
+    if (saving) return;
+
+    if (
+      !Number.isInteger(reps) ||
+      reps < 1 ||
+      !repsConfirmed ||
+      (withWeight &&
+        (!Number.isFinite(weight) || weight < 0))
+    ) {
+      setError(
+        'Укажи корректный фактический результат.',
+      );
+      return;
+    }
+
+    setSaving(true);
+    setError('');
+
+    try {
+      await completeWorkoutSet(set.id, {
+        actualWeight: withWeight ? weight : null,
+        actualReps: reps,
+      });
+
+      onSaved();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Не удалось сохранить подход.',
+      );
+
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Box
+      sx={{
+        p: 1.5,
+        borderTop: '1px solid #405746',
+      }}
+    >
+      <Typography
+        sx={{
+          fontSize: 12,
+          color: 'text.secondary',
+          textAlign: 'center',
+          mb: 0.5,
+        }}
+      >
+        Рекомендованный результат
+      </Typography>
+
+      <Typography
+        sx={{
+          fontSize: 25,
+          fontWeight: 700,
+          textAlign: 'center',
+          mb: 2,
+        }}
+      >
+        {formatRecommendation(set)}
+      </Typography>
+
+      <Typography
+        sx={{
+          fontSize: 15,
+          fontWeight: 600,
+          mb: 1.5,
+        }}
+      >
+        Фактический результат
+      </Typography>
+
+      {set.plannedWeight == null && (
+        <Box
+          component="button"
+          type="button"
+          disabled={saving}
+          onClick={() => setWithWeight(value => !value)}
+          sx={{
+            bgcolor: 'transparent',
+            color: 'primary.main',
+            border: 0,
+            p: 0,
+            mb: 1.5,
+            fontSize: 12,
+            cursor: 'pointer',
+          }}
+        >
+          {withWeight
+            ? 'Выполнено без дополнительного веса'
+            : 'Указать фактический вес'}
+        </Box>
+      )}
+
+      <Box
+        sx={{
+          display: 'flex',
+          gap: 1,
+          mb: 1.5,
+        }}
+      >
+        {withWeight && (
+          <Stepper
+            title="Вес, кг"
+            value={weight}
+            setValue={setWeight}
+            step={2.5}
+            min={0}
+            max={Math.max(500, set.plannedWeight ?? 0)}
+            disabled={saving}
+          />
+        )}
+
+        <Stepper
+          title="Повторения"
+          value={reps}
+          setValue={value => {
+            setReps(value);
+            setRepsConfirmed(true);
+          }}
+          step={1}
+          min={1}
+          max={Math.max(100, set.plannedReps ?? 0)}
+          disabled={saving}
+        />
+      </Box>
+
+      {!repsConfirmed && (
+        <Box
+          component="button"
+          type="button"
+          disabled={saving}
+          onClick={() => setRepsConfirmed(true)}
+          sx={{
+            bgcolor: 'transparent',
+            border: 0,
+            color: 'primary.main',
+            fontSize: 12,
+            mb: 1.5,
+            cursor: 'pointer',
+          }}
+        >
+          Подтвердить количество повторений: {reps}
+        </Box>
+      )}
+
+      {error && (
+        <Typography
+          role="alert"
+          sx={{
+            color: 'error.main',
+            fontSize: 12,
+            mb: 1.5,
+          }}
+        >
+          {error}
+        </Typography>
+      )}
+
+      <PrimaryButton
+        disabled={saving || !repsConfirmed}
+        onClick={handleSave}
+        endIcon={
+          <AppIcon name="check" size={17} dark />
+        }
+      >
+        {saving
+          ? 'Сохранение...'
+          : 'Сохранить подход'}
+      </PrimaryButton>
+    </Box>
+  );
+}
+
+export function ExerciseSetsPage() {
+  const navigate = useNavigate();
+  const { id } = useParams();
+
+  const {
+    workoutId,
+    workout,
+    loading,
+    error,
+    reload,
+  } = useWorkoutDetails();
+
+  const [openedSetId, setOpenedSetId] =
+    useState<string | null>(null);
+
+  if (loading) {
     return (
       <WorkoutShell>
-        <Typography sx={{ mb: 2 }}>
-          Сначала начни тренировку из её плана.
+        <Typography sx={{ color: 'text.secondary' }}>
+          Загрузка рабочих подходов...
+        </Typography>
+      </WorkoutShell>
+    );
+  }
+
+  if (error || !workout || !workoutId) {
+    return (
+      <WorkoutShell>
+        <Typography sx={{ color: 'error.main', mb: 2 }}>
+          {error ?? 'Тренировка не найдена.'}
         </Typography>
 
         <PrimaryButton
-          onClick={() =>
-            navigate(`/workout/${day}/plan`)
-          }
+          onClick={() => {
+            if (workoutId) {
+              reload();
+            } else {
+              navigate('/program');
+            }
+          }}
         >
-          К плану
+          {workoutId ? 'Повторить' : 'К программе'}
         </PrimaryButton>
       </WorkoutShell>
     );
   }
 
-  const done =
-    rpeSaved && savedCount >= exercise.setCount;
+  const query =
+    `?workoutId=${encodeURIComponent(workoutId)}`;
 
-  const requiresWeight =
-    exercise.requiresWeight !== false;
+  const activePath =
+    `/workout/${workout.dayNumber}/active${query}`;
 
-  function handleSave() {
-    if (!exercise || done || !rpeSaved || !opened) {
-      return;
-    }
+  const exercise = workout.exercises.find(
+    item => item.id === id,
+  );
 
-    saveSet(exercise.id, {
-      weight: requiresWeight ? weight : 0,
-      reps,
-    });
+  if (!exercise) {
+    return (
+      <WorkoutShell>
+        <Typography sx={{ mb: 2 }}>
+          Упражнение не найдено.
+        </Typography>
 
-    clearRest();
-
-    setOpened(false);
-
-    setWeight(exercise.targetWeight);
-    setReps(exercise.targetReps);
+        <PrimaryButton
+          onClick={() => navigate(activePath)}
+        >
+          Вернуться к тренировке
+        </PrimaryButton>
+      </WorkoutShell>
+    );
   }
+
+  const basePath =
+    `/workout/${workout.dayNumber}/exercise/${exercise.id}`;
+
+  const testSets = exercise.sets.filter(
+    set => set.blockNumber === 1,
+  );
+
+  const workingSets = exercise.sets
+    .filter(set => set.blockNumber !== 1)
+    .sort(
+      (a, b) =>
+        a.blockNumber - b.blockNumber ||
+        a.setNumber - b.setNumber,
+    );
+
+  const hasTestBlock = testSets.length > 0;
+
+  const testsCompleted = testSets.every(
+    set => set.status === 'COMPLETED',
+  );
+
+  const rpeSaved = exercise.checkpointRpe != null;
+
+  const canWork =
+    !hasTestBlock ||
+    (testsCompleted && rpeSaved);
+
+  const completedCount = workingSets.filter(
+    set => set.status === 'COMPLETED',
+  ).length;
+
+  const currentSet = workingSets.find(
+    set => set.status !== 'COMPLETED',
+  );
+
+  const allCompleted =
+    workingSets.length > 0 &&
+    completedCount === workingSets.length;
+
+  const canEdit =
+    workout.status === 'IN_PROGRESS' &&
+    exercise.status !== 'COMPLETED' &&
+    canWork;
 
   return (
     <WorkoutShell>
-      {/* Возвращение к списку упражнений */}
       <Box
         component="button"
         type="button"
-        onClick={() =>
-          navigate(`/workout/${day}/active`)
-        }
+        onClick={() => navigate(activePath)}
         sx={{
           display: 'flex',
           alignItems: 'center',
@@ -262,11 +504,10 @@ export function ExerciseSetsPage() {
         <AppIcon name="arrow-left" size={18} />
 
         <Typography sx={{ fontSize: 12 }}>
-          НЕДЕЛЯ {selectedWeek} · ДЕНЬ {day}
+          НЕДЕЛЯ {workout.weekNumber} · ДЕНЬ {workout.dayNumber}
         </Typography>
       </Box>
 
-      {/* Название упражнения */}
       <Typography
         component="h1"
         sx={{
@@ -275,10 +516,9 @@ export function ExerciseSetsPage() {
           mb: 1.5,
         }}
       >
-        {exercise.name}
+        {exercise.exerciseName}
       </Typography>
 
-      {/* Информация о RPE */}
       <Box
         sx={{
           bgcolor: '#23392E',
@@ -296,7 +536,7 @@ export function ExerciseSetsPage() {
           }}
         >
           <AppIcon
-            name={rpeSaved ? 'check' : 'lock'}
+            name={canWork ? 'check' : 'lock'}
             size={18}
           />
 
@@ -307,9 +547,11 @@ export function ExerciseSetsPage() {
               color: 'primary.main',
             }}
           >
-            {rpeSaved
-              ? `RPE сохранён: ${currentRpe}`
-              : 'Необходимо ввести RPE'}
+            {!hasTestBlock
+              ? 'Тестовый блок не предусмотрен'
+              : rpeSaved
+                ? `RPE сохранён: ${exercise.checkpointRpe}`
+                : 'Необходимо завершить тестовый блок'}
           </Typography>
         </Box>
 
@@ -320,13 +562,28 @@ export function ExerciseSetsPage() {
             color: 'text.secondary',
           }}
         >
-          {rpeSaved
+          {canWork
             ? 'Выполняй рабочие подходы последовательно и сохраняй фактические результаты.'
-            : 'Рабочие подходы станут доступны после выполнения тестового подхода и сохранения оценки RPE.'}
+            : 'Рабочие подходы станут доступны после выполнения тестовых подходов и сохранения RPE.'}
         </Typography>
+
+        {!canWork && workout.status === 'IN_PROGRESS' && (
+          <Box sx={{ mt: 1.5 }}>
+            <PrimaryButton
+              onClick={() =>
+                navigate(
+                  `${basePath}/${testsCompleted ? 'rpe' : 'test'}${query}`,
+                )
+              }
+            >
+              {testsCompleted
+                ? 'Ввести RPE'
+                : 'К тестовым подходам'}
+            </PrimaryButton>
+          </Box>
+        )}
       </Box>
 
-      {/* Заголовок рабочих подходов */}
       <Box
         sx={{
           display: 'flex',
@@ -349,289 +606,176 @@ export function ExerciseSetsPage() {
             color: 'primary.main',
           }}
         >
-          {savedCount} / {exercise.setCount}
+          {completedCount} / {workingSets.length}
         </Typography>
       </Box>
 
-      {/* Индикатор прогресса */}
-      <Box
-        sx={{
-          display: 'flex',
-          gap: 0.5,
-          mb: 1.5,
-        }}
-      >
-        {Array.from(
-          { length: exercise.setCount },
-          (_, index) => (
+      {workingSets.length === 0 && (
+        <Typography sx={{ mb: 2, fontSize: 13 }}>
+          В этом упражнении нет рабочих подходов.
+        </Typography>
+      )}
+
+      {workingSets.map((set, index) => {
+        const done = set.status === 'COMPLETED';
+
+        const current =
+          canEdit && currentSet?.id === set.id;
+
+        const expanded =
+          current && openedSetId === set.id;
+
+        return (
+          <Box
+            key={set.id}
+            sx={{
+              bgcolor: 'background.paper',
+              borderRadius: '18px',
+              overflow: 'hidden',
+              mb: 1.5,
+              border: '1px solid',
+              borderColor: current
+                ? '#405746'
+                : 'transparent',
+            }}
+          >
             <Box
-              key={index}
+              component="button"
+              type="button"
+              disabled={!current}
+              onClick={() =>
+                setOpenedSetId(
+                  expanded ? null : set.id,
+                )
+              }
               sx={{
-                height: 5,
-                flex: 1,
-                borderRadius: '5px',
-                bgcolor:
-                  index < savedCount
-                    ? 'primary.main'
-                    : '#405052',
-              }}
-            />
-          )
-        )}
-      </Box>
-
-      {/* Список рабочих подходов */}
-      {Array.from(
-        { length: exercise.setCount },
-        (_, index) => {
-          const record =
-            saved[exercise.id]?.[index];
-
-          const completed = Boolean(record);
-
-          const current =
-            rpeSaved &&
-            !done &&
-            index === savedCount;
-
-          const locked = !completed && !current;
-
-          const expanded = current && opened;
-
-          return (
-            <Box
-              key={index}
-              sx={{
-                bgcolor: expanded
-                  ? '#273E30'
-                  : 'background.paper',
-                border: '1px solid',
-                borderColor: current
-                  ? '#C8F866'
-                  : 'transparent',
-                borderRadius: '16px',
-                overflow: 'hidden',
-                mb: 1.5,
-                opacity: locked ? 0.65 : 1,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 1.5,
+                width: '100%',
+                minHeight: 64,
+                p: 1.5,
+                bgcolor: 'transparent',
+                color: 'text.primary',
+                border: 0,
+                textAlign: 'left',
+                cursor: current ? 'pointer' : 'default',
               }}
             >
-              {/* Карточка подхода */}
-              <Box
-                component="button"
-                type="button"
-                disabled={!current}
-                onClick={() =>
-                  setOpened((previous) => !previous)
-                }
-                sx={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 1.5,
-                  width: '100%',
-                  minHeight: 68,
-                  p: 1.5,
-                  bgcolor: 'transparent',
-                  border: 0,
-                  color: 'text.primary',
-                  textAlign: 'left',
-                  cursor: current
-                    ? 'pointer'
-                    : 'default',
-                }}
-              >
+              {done ? (
+                <AppIcon
+                  name="circle-check"
+                  size={34}
+                />
+              ) : (
                 <Box
                   sx={{
-                    width: 40,
-                    height: 40,
-                    bgcolor: '#314D36',
-                    borderRadius: '10px',
+                    width: 32,
+                    height: 32,
+                    border: '1px solid',
+                    borderColor: current
+                      ? 'primary.main'
+                      : '#718080',
+                    borderRadius: '50%',
                     display: 'grid',
                     placeItems: 'center',
                     flexShrink: 0,
                   }}
                 >
-                  {completed ? (
-                    <AppIcon
-                      name="circle-check"
-                      size={22}
-                    />
-                  ) : locked ? (
-                    <AppIcon
-                      name="lock"
-                      size={20}
-                    />
-                  ) : (
-                    <Typography
-                      sx={{
-                        color: 'primary.main',
-                        fontWeight: 600,
-                      }}
-                    >
-                      {index + 1}
-                    </Typography>
-                  )}
-                </Box>
-
-                <Box sx={{ flex: 1 }}>
-                  <Typography
-                    sx={{
-                      fontSize: 14,
-                      fontWeight: 500,
-                    }}
-                  >
-                    Подход {index + 1}
-                  </Typography>
-
-                  <Typography
-                    sx={{
-                      fontSize: 12,
-                      color: current
-                        ? 'primary.main'
-                        : 'text.secondary',
-                      mt: 0.5,
-                    }}
-                  >
-                    {record
-                      ? requiresWeight
-                        ? `${record.weight} кг × ${record.reps}`
-                        : `${record.reps} повторений`
-                      : !rpeSaved
-                        ? 'Ожидает ввода RPE'
-                        : current
-                          ? requiresWeight
-                            ? `${exercise.targetWeight} кг × ${exercise.targetReps}`
-                            : `${exercise.targetReps} повторений`
-                          : 'Ожидает предыдущего подхода'}
-                  </Typography>
-                </Box>
-
-                {current && (
-                  <AppIcon
-                    name="chevron-right"
-                    size={18}
-                  />
-                )}
-              </Box>
-
-              {/* Форма текущего подхода */}
-              {expanded && (
-                <Box
-                  sx={{
-                    p: 1.5,
-                    borderTop: '1px solid #405746',
-                  }}
-                >
-                  <Typography
-                    sx={{
-                      fontSize: 12,
-                      color: 'text.secondary',
-                      textAlign: 'center',
-                      mb: 0.5,
-                    }}
-                  >
-                    Рекомендованный результат
-                  </Typography>
-
-                  <Typography
-                    sx={{
-                      fontSize: 27,
-                      fontWeight: 700,
-                      textAlign: 'center',
-                      mb: 2,
-                    }}
-                  >
-                    {requiresWeight
-                      ? `${exercise.targetWeight} кг × ${exercise.targetReps}`
-                      : `${exercise.targetReps} повторений`}
-                  </Typography>
-
-                  <Typography
-                    sx={{
-                      fontSize: 15,
-                      fontWeight: 600,
-                      mb: 1.5,
-                    }}
-                  >
-                    Фактический результат
-                  </Typography>
-
-                  <Box
-                    sx={{
-                      display: 'flex',
-                      gap: 1,
-                      mb: 1.5,
-                    }}
-                  >
-                    {requiresWeight && (
-                      <Stepper
-                        title="Вес, кг"
-                        value={weight}
-                        setValue={setWeight}
-                        step={2.5}
-                        min={0}
-                        max={500}
-                      />
-                    )}
-
-                    <Stepper
-                      title="Повторения"
-                      value={reps}
-                      setValue={setReps}
-                      step={1}
-                      min={1}
-                      max={100}
-                    />
-                  </Box>
-
-                  <PrimaryButton
-                    onClick={handleSave}
-                    endIcon={
-                      <AppIcon
-                        name="check"
-                        size={17}
-                        dark
-                      />
-                    }
-                  >
-                    Сохранить подход
-                  </PrimaryButton>
+                  {index + 1}
                 </Box>
               )}
+
+              <Box sx={{ flex: 1 }}>
+                <Typography
+                  sx={{
+                    fontSize: 14,
+                    fontWeight: 500,
+                  }}
+                >
+                  Подход {index + 1}
+                </Typography>
+
+                <Typography
+                  sx={{
+                    fontSize: 12,
+                    color: current
+                      ? 'primary.main'
+                      : 'text.secondary',
+                    mt: 0.5,
+                  }}
+                >
+                  {done
+                    ? formatActual(set)
+                    : !canWork
+                      ? 'Ожидает завершения тестового блока'
+                      : formatRecommendation(set)}
+                </Typography>
+              </Box>
+
+              <AppIcon
+                name={
+                  done
+                    ? 'check'
+                    : current
+                      ? 'chevron-right'
+                      : 'lock'
+                }
+                size={18}
+              />
             </Box>
-          );
-        }
-      )}
 
-      {/* Кнопка возврата к тестированию */}
-      {!rpeSaved && (
-        <PrimaryButton
-          onClick={() =>
-            navigate(`${basePath}/test`)
-          }
-        >
-          Вернуться к тестовой части
-        </PrimaryButton>
-      )}
+            {expanded && (
+              <WorkingSetForm
+                key={set.id}
+                set={set}
+                onSaved={() => {
+                  setOpenedSetId(null);
 
-      {/* Кнопка завершения упражнения */}
-      {rpeSaved && (
+                  const hasNextSet = workingSets.some(
+                    item =>
+                      item.id !== set.id &&
+                      item.status !== 'COMPLETED',
+                  );
+
+                  if (hasNextSet) {
+                    const restParams = new URLSearchParams({
+                      workoutId,
+                      exerciseId: exercise.id,
+                      setId: set.id,
+                      restUntil: String(Date.now() + 180_000),
+                    });
+
+                    navigate(
+                      `/workout/${workout.dayNumber}/rest?${restParams.toString()}`,
+                      { replace: true },
+                    );
+                  } else {
+                    reload();
+                  }
+                }}
+              />
+            )}
+          </Box>
+        );
+      })}
+
+      <Box sx={{ mt: 1 }}>
         <PrimaryButton
-          disabled={!done}
-          onClick={() => {
-            clearRest();
-            navigate(`/workout/${day}/active`);
-          }}
+          onClick={() => navigate(activePath)}
           endIcon={
             <AppIcon
-              name="check"
+              name="arrow-right"
               size={17}
               dark
             />
           }
         >
-          Завершить упражнение
+          {allCompleted
+            ? 'Завершить упражнение'
+            : 'Вернуться к тренировке'}
         </PrimaryButton>
-      )}
+      </Box>
     </WorkoutShell>
   );
 }

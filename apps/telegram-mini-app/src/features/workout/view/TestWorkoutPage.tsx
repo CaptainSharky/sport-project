@@ -1,10 +1,6 @@
 
 import { useState } from 'react';
-import {
-  Navigate,
-  useNavigate,
-  useParams,
-} from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 
 import {
   Box,
@@ -16,116 +12,291 @@ import { AppIcon } from '../../../shared/ui/AppIcon';
 import { PrimaryButton } from '../../../shared/ui/PrimaryButton';
 import { WorkoutShell } from '../../../shared/ui/WorkoutShell';
 
-import { getWorkoutExercises } from '../model/workoutData';
-import { useWorkout } from '../model/WorkoutContext';
+import { completeWorkoutSet } from '../../../shared/api/trainingApi';
 
-export function TestWorkoutPage() {
-  const navigate = useNavigate();
+import type {
+  WorkoutSetResponse,
+} from '../../../shared/api/trainingApiTypes';
 
-  const { day: dayParam, id: idParam } = useParams();
+import { useWorkoutDetails } from '../model/useWorkoutDetails';
 
-  const day = Number(dayParam);
-  const exerciseId = Number(idParam);
-
-const {
-  selectedWeek,
-  activeDay,
-  exerciseTests,
-  saveTestSet,
-  saved,
-  hasExerciseRpe,
-} = useWorkout();
-
-  const exercise = getWorkoutExercises(day).find(
-    (item) => item.id === exerciseId
-  );
-
-  const savedTest = exerciseTests[exerciseId]?.testSet;
-
-  const requiresWeight = exercise?.requiresWeight !== false;
-
-  const [opened, setOpened] = useState(!savedTest);
-
+function TestSetForm({
+  set,
+  onSaved,
+}: {
+  set: WorkoutSetResponse;
+  onSaved: () => void;
+}) {
   const [weight, setWeight] = useState(
-    savedTest ? String(savedTest.weight) : ''
+    set.plannedWeight == null
+      ? ''
+      : String(set.plannedWeight),
   );
 
   const [reps, setReps] = useState(
-    savedTest ? String(savedTest.reps) : ''
+    set.plannedReps == null
+      ? ''
+      : String(set.plannedReps),
   );
 
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
-  const workingStarted =
-    (saved[exerciseId]?.length ?? 0) > 0;
+  async function handleSave() {
+    if (saving) return;
 
-  const basePath = `/workout/${day}/exercise/${exerciseId}`;
+    const normalizedWeight =
+      weight.trim().replace(',', '.');
 
-  function handleSave() {
-    const weightValue = requiresWeight
-      ? Number(weight.replace(',', '.'))
-      : 0;
+    const actualWeight =
+      normalizedWeight === ''
+        ? null
+        : Number(normalizedWeight);
 
-    const repsValue = Number(reps);
+    const actualReps = Number(reps);
 
     const weightValid =
-      !requiresWeight ||
-      (
-        weight.trim() !== '' &&
-        Number.isFinite(weightValue) &&
-        weightValue > 0
-      );
+      actualWeight === null
+        ? set.plannedWeight == null
+        : Number.isFinite(actualWeight) &&
+          actualWeight >= 0 &&
+          /^\d+(\.\d{1,2})?$/.test(normalizedWeight);
 
     const repsValid =
       reps.trim() !== '' &&
-      Number.isInteger(repsValue) &&
-      repsValue >= 1 &&
-      repsValue <= 30;
+      Number.isInteger(actualReps) &&
+      actualReps >= 1;
 
     if (!weightValid || !repsValid) {
       setError(
-        'Введи корректный вес и количество повторений.'
+        'Введи корректный вес и количество повторений.',
       );
       return;
     }
 
-    saveTestSet(exerciseId, {
-      weight: weightValue,
-      reps: repsValue,
-    });
-
-    setOpened(false);
+    setSaving(true);
     setError('');
+
+    try {
+      await completeWorkoutSet(set.id, {
+        actualWeight,
+        actualReps,
+      });
+
+      onSaved();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Не удалось сохранить подход.',
+      );
+
+      setSaving(false);
+    }
   }
 
-  if (!exercise || activeDay !== day) {
   return (
-    <WorkoutShell>
-      <Typography sx={{ mb: 2 }}>
-        Упражнение недоступно.
+    <Box
+      sx={{
+        p: 1.5,
+        borderTop: '1px solid #354243',
+      }}
+    >
+      <Typography
+        sx={{
+          fontSize: 12,
+          color: 'text.secondary',
+          mb: 1.5,
+        }}
+      >
+        Рекомендация: {
+          set.plannedWeight != null
+            ? `${set.plannedWeight} кг`
+            : set.plannedWeightText ?? 'Вес не указан'
+        }
+        {' · '}
+        {
+          set.plannedReps != null
+            ? `${set.plannedReps} повторений`
+            : set.plannedRepsText ?? 'Повторения не указаны'
+        }
       </Typography>
 
-      <PrimaryButton
-        onClick={() => navigate('/program')}
+      <Typography
+        sx={{
+          fontSize: 14,
+          fontWeight: 600,
+          mb: 1.5,
+        }}
       >
-        Вернуться к программе
+        Фактический результат
+      </Typography>
+
+      <Box
+        sx={{
+          display: 'flex',
+          gap: 1.25,
+          mb: 1.5,
+        }}
+      >
+        <TextField
+          fullWidth
+          size="small"
+          label="Вес, кг"
+          value={weight}
+          disabled={saving}
+          onChange={event =>
+            setWeight(event.target.value)
+          }
+        />
+
+        <TextField
+          fullWidth
+          size="small"
+          type="number"
+          label="Повторения"
+          value={reps}
+          disabled={saving}
+          onChange={event =>
+            setReps(event.target.value)
+          }
+        />
+      </Box>
+
+      {error && (
+        <Typography
+          role="alert"
+          sx={{
+            color: '#F08078',
+            fontSize: 12,
+            mb: 1.5,
+          }}
+        >
+          {error}
+        </Typography>
+      )}
+
+      <PrimaryButton
+        disabled={saving}
+        onClick={handleSave}
+        endIcon={
+          <AppIcon
+            name="check"
+            size={17}
+            dark
+          />
+        }
+      >
+        {saving
+          ? 'Сохранение...'
+          : 'Сохранить тестовый подход'}
       </PrimaryButton>
-    </WorkoutShell>
+    </Box>
   );
 }
 
-if (hasExerciseRpe(exerciseId)) {
-  return <Navigate to={basePath} replace />;
-}
+export function TestWorkoutPage() {
+  const navigate = useNavigate();
+  const { id } = useParams();
+
+  const {
+    workoutId,
+    workout,
+    loading,
+    error,
+    reload,
+  } = useWorkoutDetails();
+
+  if (loading) {
+    return (
+      <WorkoutShell>
+        <Typography sx={{ color: 'text.secondary' }}>
+          Загрузка упражнения...
+        </Typography>
+      </WorkoutShell>
+    );
+  }
+
+  if (error || !workout || !workoutId) {
+    return (
+      <WorkoutShell>
+        <Typography
+          sx={{ color: 'error.main', mb: 2 }}
+        >
+          {error ?? 'Тренировка не найдена.'}
+        </Typography>
+
+        <PrimaryButton
+          onClick={() => {
+            if (workoutId) {
+              reload();
+            } else {
+              navigate('/program');
+            }
+          }}
+        >
+          {workoutId
+            ? 'Повторить'
+            : 'Вернуться к программе'}
+        </PrimaryButton>
+      </WorkoutShell>
+    );
+  }
+
+  const query =
+    `?workoutId=${encodeURIComponent(workoutId)}`;
+
+  const activePath =
+    `/workout/${workout.dayNumber}/active${query}`;
+
+  const exercise = workout.exercises.find(
+    item => item.id === id,
+  );
+
+  if (!exercise || workout.status !== 'IN_PROGRESS') {
+    return (
+      <WorkoutShell>
+        <Typography sx={{ mb: 2 }}>
+          Упражнение недоступно.
+        </Typography>
+
+        <PrimaryButton
+          onClick={() => navigate(activePath)}
+        >
+          Вернуться к тренировке
+        </PrimaryButton>
+      </WorkoutShell>
+    );
+  }
+
+  const rpePath =
+    `/workout/${workout.dayNumber}/exercise/${exercise.id}/rpe${query}`;
+
+  const testSets = exercise.sets
+    .filter(set => set.blockNumber === 1)
+    .sort((a, b) => a.setNumber - b.setNumber);
+
+  const completedCount = testSets.filter(
+    set => set.status === 'COMPLETED',
+  ).length;
+
+  const currentSet = testSets.find(
+    set => set.status !== 'COMPLETED',
+  );
+
+  const allCompleted =
+    testSets.length > 0 &&
+    completedCount === testSets.length;
+
+  const rpeSaved =
+    exercise.checkpointRpe != null;
 
   return (
     <WorkoutShell>
       <Box
         component="button"
         type="button"
-        onClick={() =>
-          navigate(`/workout/${day}/active`)
-        }
+        onClick={() => navigate(activePath)}
         sx={{
           display: 'flex',
           alignItems: 'center',
@@ -146,7 +317,7 @@ if (hasExerciseRpe(exerciseId)) {
         />
 
         <Typography sx={{ fontSize: 11 }}>
-          НЕДЕЛЯ {selectedWeek} · ДЕНЬ {day}
+          НЕДЕЛЯ {workout.weekNumber} · ДЕНЬ {workout.dayNumber}
         </Typography>
       </Box>
 
@@ -158,7 +329,7 @@ if (hasExerciseRpe(exerciseId)) {
           mb: 1.5,
         }}
       >
-        {exercise.name}
+        {exercise.exerciseName}
       </Typography>
 
       <Box
@@ -170,10 +341,7 @@ if (hasExerciseRpe(exerciseId)) {
         }}
       >
         <Typography
-          sx={{
-            fontSize: 13,
-            mb: 1,
-          }}
+          sx={{ fontSize: 13, mb: 1 }}
         >
           ⓘ Тестовый блок
         </Typography>
@@ -185,8 +353,9 @@ if (hasExerciseRpe(exerciseId)) {
             color: 'text.secondary',
           }}
         >
-          Сначала выполни тестовый подход и запиши
-          результат. RPE потребуется после завершения
+          Выполни тестовые подходы последовательно
+          и запиши фактические результаты.
+          RPE потребуется после завершения
           тестового блока.
         </Typography>
       </Box>
@@ -213,165 +382,126 @@ if (hasExerciseRpe(exerciseId)) {
             color: 'primary.main',
           }}
         >
-          {savedTest ? 1 : 0} / 1
+          {completedCount} / {testSets.length}
         </Typography>
       </Box>
 
-      <Box
-        sx={{
-          bgcolor: 'background.paper',
-          borderRadius: '18px',
-          overflow: 'hidden',
-          mb: 1.5,
-        }}
-      >
-        <Box
-          component="button"
-          type="button"
-          disabled={workingStarted}
-          onClick={() => {
-            setOpened(!opened);
-            setError('');
-          }}
-          sx={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 1.5,
-            width: '100%',
-            minHeight: 64,
-            p: 1.5,
-            bgcolor: 'transparent',
-            color: 'text.primary',
-            border: 0,
-            textAlign: 'left',
-            cursor: workingStarted
-              ? 'default'
-              : 'pointer',
-          }}
-        >
-          {savedTest ? (
-            <AppIcon
-              name="circle-check"
-              size={34}
-            />
-          ) : (
-            <Box
-              sx={{
-                width: 32,
-                height: 32,
-                border: '1px solid #718080',
-                borderRadius: '50%',
-                display: 'grid',
-                placeItems: 'center',
-                flexShrink: 0,
-              }}
-            >
-              1
-            </Box>
-          )}
+      {testSets.length === 0 && (
+        <Typography sx={{ mb: 2 }}>
+          В этом упражнении нет тестовых подходов.
+        </Typography>
+      )}
 
-          <Box sx={{ flex: 1 }}>
-            <Typography sx={{ fontSize: 14 }}>
-              Подход 1
-            </Typography>
+      {testSets.map(set => {
+        const done = set.status === 'COMPLETED';
 
-            <Typography
-              sx={{
-                fontSize: 12,
-                color: 'text.secondary',
-                mt: 0.5,
-              }}
-            >
-              {savedTest
-                ? requiresWeight
-                  ? `${savedTest.weight} кг × ${savedTest.reps}`
-                  : `${savedTest.reps} повторений`
-                : 'Ожидает выполнения'}
-            </Typography>
-          </Box>
+        const isCurrent =
+          currentSet?.id === set.id &&
+          exercise.checkpointRpe == null &&
+          exercise.status !== 'COMPLETED';
 
-          <AppIcon
-            name="chevron-right"
-            size={18}
-          />
-        </Box>
-
-        {opened && !workingStarted && (
+        return (
           <Box
+            key={set.id}
             sx={{
-              p: 1.5,
-              borderTop: '1px solid #354243',
+              bgcolor: 'background.paper',
+              borderRadius: '18px',
+              overflow: 'hidden',
+              mb: 1.5,
             }}
           >
             <Box
               sx={{
                 display: 'flex',
-                gap: 1.25,
-                mb: 1.5,
+                alignItems: 'center',
+                gap: 1.5,
+                minHeight: 64,
+                p: 1.5,
               }}
             >
-              {requiresWeight && (
-                <TextField
-                  fullWidth
-                  size="small"
-                  label="Вес, кг"
-                  value={weight}
-                  onChange={(event) =>
-                    setWeight(event.target.value)
-                  }
+              {done ? (
+                <AppIcon
+                  name="circle-check"
+                  size={34}
                 />
+              ) : (
+                <Box
+                  sx={{
+                    width: 32,
+                    height: 32,
+                    border: '1px solid #718080',
+                    borderRadius: '50%',
+                    display: 'grid',
+                    placeItems: 'center',
+                    flexShrink: 0,
+                  }}
+                >
+                  {set.setNumber}
+                </Box>
               )}
 
-              <TextField
-                fullWidth
-                size="small"
-                type="number"
-                label="Повторения"
-                value={reps}
-                onChange={(event) =>
-                  setReps(event.target.value)
+              <Box sx={{ flex: 1 }}>
+                <Typography sx={{ fontSize: 14 }}>
+                  Подход {set.setNumber}
+                </Typography>
+
+                <Typography
+                  sx={{
+                    fontSize: 12,
+                    color: 'text.secondary',
+                    mt: 0.5,
+                  }}
+                >
+                  {done
+                    ? set.actualWeight == null
+                      ? `${set.actualReps} повторений`
+                      : `${set.actualWeight} кг × ${set.actualReps}`
+                    : isCurrent
+                      ? 'Готов к выполнению'
+                      : 'Ожидает выполнения'}
+                </Typography>
+              </Box>
+
+              <AppIcon
+                name={
+                  done
+                    ? 'check'
+                    : isCurrent
+                      ? 'chevron-right'
+                      : 'lock'
                 }
+                size={18}
               />
             </Box>
 
-            {error && (
-              <Typography
-                role="alert"
-                sx={{
-                  color: '#F08078',
-                  fontSize: 12,
-                  mb: 1.5,
-                }}
-              >
-                {error}
-              </Typography>
+            {isCurrent && (
+              <TestSetForm
+                key={set.id}
+                set={set}
+                onSaved={reload}
+              />
             )}
-
-            <PrimaryButton
-              onClick={handleSave}
-              endIcon={
-                <AppIcon
-                  name="check"
-                  size={17}
-                  dark
-                />
-              }
-            >
-              Сохранить тестовый подход
-            </PrimaryButton>
           </Box>
-        )}
-      </Box>
+        );
+      })}
 
       <PrimaryButton
-        disabled={!savedTest || opened}
-        onClick={() =>
-          navigate(
-            workingStarted
-              ? basePath
-              : `${basePath}/rpe`
-          )
+        disabled={
+          !allCompleted &&
+          !rpeSaved &&
+          testSets.length > 0
         }
+        onClick={() => {
+          if (
+            rpeSaved ||
+            testSets.length === 0 ||
+            exercise.status === 'COMPLETED'
+          ) {
+            navigate(activePath);
+          } else if (allCompleted) {
+            navigate(rpePath);
+          }
+        }}
         endIcon={
           <AppIcon
             name="arrow-right"
@@ -380,9 +510,14 @@ if (hasExerciseRpe(exerciseId)) {
           />
         }
       >
-        {workingStarted
-          ? 'Вернуться к рабочим подходам'
-          : 'Ввести RPE'}
+        {rpeSaved
+          ? 'RPE сохранён · К тренировке'
+          : testSets.length === 0 ||
+              exercise.status === 'COMPLETED'
+            ? 'Вернуться к тренировке'
+            : allCompleted
+              ? 'Ввести RPE'
+              : 'Заверши тестовые подходы'}
       </PrimaryButton>
     </WorkoutShell>
   );

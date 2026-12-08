@@ -1,11 +1,15 @@
-const SKIP_VALIDATION_IN_DEV = import.meta.env.DEV;
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Box, TextField, Typography } from '@mui/material';
 
 import { AppHeader } from '../../../shared/ui/AppHeader';
 import { PrimaryButton } from '../../../shared/ui/PrimaryButton';
 import { AppIcon } from '../../../shared/ui/AppIcon';
+
+import {
+  getExercises,
+  createTrainingCycle,
+} from '../../../shared/api/trainingApi';
 
 type Exercise = {
   id: number;
@@ -18,27 +22,7 @@ type ExerciseValue = {
   reps: string;
 };
 
-const exercises: Exercise[] = [
-  { id: 1, name: 'Жим штанги лёжа', hasWeight: true },
-  { id: 2, name: 'Подтягивания', hasWeight: false },
-  { id: 3, name: 'Жим платформы ногами', hasWeight: true },
-  { id: 4, name: 'Махи гантелями в стороны', hasWeight: true },
-  { id: 5, name: 'Ягодичный мост', hasWeight: true },
-  { id: 6, name: 'Подъём штанги на бицепс', hasWeight: true },
-  { id: 7, name: 'Разгибания рук на блоке', hasWeight: true },
-  { id: 8, name: 'Приседания в колодец', hasWeight: true },
-  { id: 9, name: 'Жим гантелей сидя', hasWeight: true },
-  { id: 10, name: 'Тяга штанги в наклоне', hasWeight: true },
-  { id: 11, name: 'Сгибания ног', hasWeight: true },
-];
 
-const initialValues: Record<number, ExerciseValue> =
-  Object.fromEntries(
-    exercises.map((exercise) => [
-      exercise.id,
-      { weight: '', reps: '' },
-    ])
-  );
 
 const inputStyles = {
   '& .MuiOutlinedInput-root': {
@@ -68,8 +52,64 @@ const inputStyles = {
 export function StrengthSetupPage() {
   const navigate = useNavigate();
 
-  const [values, setValues] = useState(initialValues);
-  const [showErrors, setShowErrors] = useState(false);
+const [exercises, setExercises] = useState<Exercise[]>([]);
+const [values, setValues] = useState<Record<number, ExerciseValue>>({});
+const [showErrors, setShowErrors] = useState(false);
+
+const [isLoading, setIsLoading] = useState(true);
+const [isSubmitting, setIsSubmitting] = useState(false);
+const [apiError, setApiError] = useState('');
+const [loadAttempt, setLoadAttempt] = useState(0);
+
+useEffect(() => {
+  let cancelled = false;
+
+  async function loadExercises() {
+    setIsLoading(true);
+    setApiError('');
+
+    try {
+      const data = await getExercises();
+
+      if (cancelled) return;
+
+      const loadedExercises = data.map((exercise) => ({
+        id: exercise.id,
+        name: exercise.name,
+        hasWeight: exercise.id !== 2,
+      }));
+
+      setValues(
+        Object.fromEntries(
+          loadedExercises.map((exercise) => [
+            exercise.id,
+            { weight: '', reps: '' },
+          ]),
+        ),
+      );
+
+      setExercises(loadedExercises);
+    } catch (error) {
+      if (!cancelled) {
+        setApiError(
+          error instanceof Error
+            ? error.message
+            : 'Не удалось загрузить упражнения.',
+        );
+      }
+    } finally {
+      if (!cancelled) {
+        setIsLoading(false);
+      }
+    }
+  }
+
+  void loadExercises();
+
+  return () => {
+    cancelled = true;
+  };
+}, [loadAttempt]);
 
   function updateValue(
     id: number,
@@ -101,28 +141,47 @@ export function StrengthSetupPage() {
       (
         value.weight.trim() !== '' &&
         Number.isFinite(weight) &&
-        weight > 0
+        weight >= 0
       );
 
     return repetitionsValid && weightValid;
   }
 
-  const allValid = exercises.every(isValid);
+const allValid =
+  exercises.length === 11 && exercises.every(isValid);
 
-  function handleContinue() {
-    if (SKIP_VALIDATION_IN_DEV) {
-      navigate('/home');
-      return;
-    } // убрать проверку после тестирования всех экранов
+async function handleContinue() {
+  if (isLoading || isSubmitting) return;
 
-    setShowErrors(true);
+  setShowErrors(true);
 
-    if (!allValid) {
-      return;
-    }
-    // Временный переход до подключения Backend API
+  if (!allValid) return;
+
+  setIsSubmitting(true);
+  setApiError('');
+
+  try {
+    await createTrainingCycle({
+      strengthStartRequests: exercises.map((exercise) => ({
+        exerciseId: exercise.id,
+        weight: exercise.hasWeight
+          ? Number(values[exercise.id].weight)
+          : null,
+        repetitions: Number(values[exercise.id].reps),
+      })),
+    });
+
     navigate('/home');
-    }
+  } catch (error) {
+    setApiError(
+      error instanceof Error
+        ? error.message
+        : 'Не удалось создать тренировочную программу.',
+    );
+  } finally {
+    setIsSubmitting(false);
+  }
+}
 
 
   return (
@@ -265,6 +324,25 @@ export function StrengthSetupPage() {
               gap: 1.5,
             }}
           >
+          {isLoading && (
+            <Typography sx={{ color: 'text.secondary', fontSize: 14 }}>
+              Загрузка упражнений...
+            </Typography>
+          )}
+
+          {!isLoading && exercises.length !== 11 && (
+            <Box>
+              <Typography sx={{ color: 'text.secondary', mb: 1 }}>
+                Не удалось загрузить полный список упражнений.
+              </Typography>
+
+              <PrimaryButton
+                onClick={() => setLoadAttempt((previous) => previous + 1)}
+              >
+                Повторить загрузку
+              </PrimaryButton>
+            </Box>
+          )}
             {exercises.map((exercise) => {
               const value = values[exercise.id];
               const invalid =
@@ -275,7 +353,7 @@ export function StrengthSetupPage() {
                 (
                   !value.weight.trim() ||
                   !Number.isFinite(Number(value.weight)) ||
-                  Number(value.weight) <= 0
+                  Number(value.weight) < 0
                 );
 
               const invalidReps =
@@ -427,14 +505,31 @@ export function StrengthSetupPage() {
                 mt: 2,
               }}
             >
-              Заполни все упражнения: вес больше 0 кг
-              и 1–10 повторений.
+              Заполни все упражнения: вес от 0 кг и 1–10 повторений.
+            </Typography>
+          )}
+
+          {apiError && (
+            <Typography
+              role="alert"
+              sx={{
+                color: '#F08078',
+                fontSize: 13,
+                mt: 2,
+              }}
+            >
+              {apiError}
             </Typography>
           )}
 
           <Box sx={{ mt: 3 }}>
             <PrimaryButton
               onClick={handleContinue}
+              disabled={
+                isLoading ||
+                isSubmitting ||
+                exercises.length !== 11
+              }
               endIcon={
                 <AppIcon
                   name="arrow-right"
@@ -443,7 +538,9 @@ export function StrengthSetupPage() {
                 />
               }
             >
-              На главную страницу
+              {isSubmitting
+                ? 'Создаём программу...'
+                : 'На главную страницу'}
             </PrimaryButton>
           </Box>
         </Box>
