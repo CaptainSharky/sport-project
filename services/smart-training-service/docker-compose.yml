@@ -3,6 +3,7 @@ services:
     build: .
     environment:
       APP_PORT: "${APP_PORT:-8080}"
+      TRAINING_CORS_ALLOWED_ORIGIN: "${TRAINING_CORS_ALLOWED_ORIGIN:-}"
       DB_HOST: postgres
       DB_PORT: "5432"
       DB_NAME: "${DB_NAME:-training_db}"

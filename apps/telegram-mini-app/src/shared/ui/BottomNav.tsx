@@ -6,33 +6,23 @@ import {
 
 import { useLocation, useNavigate } from 'react-router-dom';
 import { AppIcon } from './AppIcon';
+import StorefrontOutlinedIcon from '@mui/icons-material/StorefrontOutlined';
 
 const items = [
-  {
-    label: 'Главная',
-    icon: 'house',
-    path: '/home',
-  },
+  { label: 'Главная', icon: 'house', path: '/home' },
   {
     label: 'Программа',
     icon: 'calendar-days',
     path: '/program',
   },
-  {
-    label: 'Actions',
-    icon: 'actions',
-    path: '/actions',
-  },
+  { label: 'Магазин', icon: 'actions', path: '/marketplace' },
   {
     label: 'Прогресс',
     icon: 'chart-no-axes-combined',
     path: '/progress',
   },
-  {
-    label: 'Профиль',
-    icon: 'user',
-    path: '/profile',
-  },
+  { label: 'Профиль', icon: 'user', path: '/profile' },
+
 ] as const;
 
 export function BottomNav() {
@@ -40,17 +30,17 @@ export function BottomNav() {
   const location = useLocation();
 
   const selected = location.pathname === '/home'
-    ? 0
-    : location.pathname.startsWith('/program') ||
-        location.pathname.startsWith('/workout')
-      ? 1
-      : location.pathname.startsWith('/actions')
-        ? 2
-        : location.pathname.startsWith('/progress')
-          ? 3
-          : location.pathname.startsWith('/profile')
-            ? 4
-            : -1;
+  ? 0
+  : location.pathname.startsWith('/program') ||
+      location.pathname.startsWith('/workout')
+    ? 1
+    : location.pathname.startsWith('/marketplace')
+      ? 2
+    : location.pathname.startsWith('/profile')
+      ? 4
+      : location.pathname.startsWith('/progress')
+        ? 3
+        : -1;
 
   return (
     <Box
@@ -79,22 +69,31 @@ export function BottomNav() {
             key={item.label}
             label={item.label}
             icon={
-              <AppIcon
+              item.path === '/marketplace' ? <StorefrontOutlinedIcon sx={{ fontSize: 21 }} /> : <AppIcon
                 name={item.icon}
                 size={21}
                 inactive={selected !== index}
               />
             }
-            onClick={() => navigate(item.path)}
+            disabled={item.path === null}
+            onClick={() => {
+              if (item.path) {
+                navigate(item.path);
+              }
+            }}
             sx={{
               minWidth: 0,
               maxWidth: 'none',
               px: 0,
               color: 'text.secondary',
-              cursor: 'pointer',
+              cursor: item.path ? 'pointer' : 'default',
 
               '&.Mui-selected': {
                 color: 'primary.main',
+              },
+
+              '&.Mui-disabled': {
+                opacity: 0.8,
               },
 
               '& .MuiBottomNavigationAction-label': {

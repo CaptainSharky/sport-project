@@ -1,15 +1,17 @@
-import { Box, Typography } from '@mui/material';
-import { useNavigate } from 'react-router-dom';
+import { Box, Button, Typography } from '@mui/material';
+import { Link } from 'react-router-dom';
+import { useAccountProfile } from '../../../app/SessionGate';
+import { useTraining } from '../../program/model/TrainingContext';
+import { programProgress } from '../../program/model/trainingOverview';
+import { RequestStatus } from '../../../shared/ui/RequestStatus';
 
 import { AppIcon } from '../../../shared/ui/AppIcon';
 import { WorkoutShell } from '../../../shared/ui/WorkoutShell';
-import { useProfileProgram } from '../model/useProfileProgram';
-import { useProfile } from '../model/useProfile';
 
 type ProfileMenuItemProps = {
   title: string;
   icon: 'strength' | 'settings' | 'history';
-  onClick?: () => void;
+  to?: string;
 };
 
 function ProfileMenuIcon({
@@ -61,31 +63,17 @@ function ProfileMenuIcon({
 function ProfileMenuItem({
   title,
   icon,
-  onClick,
+  to,
 }: ProfileMenuItemProps) {
   return (
-    <Box
-      component="button"
-      type="button"
-      onClick={onClick}
-      disabled={!onClick}
+    <Button
+      component={Link}
+      to={to ?? '/profile'}
+      disabled={!to}
       sx={{
-        border: 0,
-        color: 'text.primary',
-        font: 'inherit',
-        textAlign: 'left',
-        cursor: onClick ? 'pointer' : 'default',
-
-        '&:disabled': {
-          opacity: 1,
-        },
-
-        '&:focus-visible': {
-          outline: '2px solid',
-          outlineColor: 'primary.main',
-        },
-
         display: 'flex',
+        textAlign: 'left',
+        color: 'text.primary',
         alignItems: 'center',
         gap: 1.5,
         minHeight: 52,
@@ -114,37 +102,18 @@ function ProfileMenuItem({
         name="chevron-right"
         size={18}
       />
-    </Box>
+    </Button>
   );
 }
 
 export function ProfilePage() {
-  const navigate = useNavigate();
-
-  const {
-    program,
-    isLoading: isProgramLoading,
-    error: programError,
-    retry: retryProgram,
-  } = useProfileProgram();
-
-  const {
-    profile,
-    isLoading,
-    error,
-    isDemoMode,
-  } = useProfile();
-
-  const profileName = isLoading
-    ? 'Загрузка...'
-    : error
-      ? 'Профиль недоступен'
-      : isDemoMode
-        ? 'Спортсмен'
-        : profile?.displayName ?? 'Пользователь';
-
-  const avatarUrl = profile?.avatarUrl;
-
+  const profile = useAccountProfile();
+  const overview = useTraining();
+  const active = overview.data?.stage === 'active' ? overview.data : undefined;
+  const progress = active && programProgress(active.program.workouts);
+  const selectedWeek = progress?.next?.weekNumber ?? progress?.weeks.at(-1);
+  const avatarUrl = profile.avatarUrl;
+  const profileName = profile.displayName;
 
   return (
     <WorkoutShell>
@@ -173,7 +142,7 @@ export function ProfilePage() {
           mb: 1.5,
         }}
       >
-        {/* Аватар */}
+        {/* Аватар пользователя */}
         <Box
           sx={{
             width: 56,
@@ -202,7 +171,7 @@ export function ProfilePage() {
           )}
         </Box>
 
-        {/* Имя пользователя */}
+        {/* Имя пользователя и ошибки API */}
         <Box sx={{ minWidth: 0 }}>
           <Typography
             sx={{
@@ -214,21 +183,10 @@ export function ProfilePage() {
             {profileName}
           </Typography>
 
-          {error && (
-            <Typography
-              sx={{
-                fontSize: 12,
-                color: 'error.main',
-                mt: 0.5,
-              }}
-            >
-              {error}
-            </Typography>
-          )}
         </Box>
       </Box>
 
-      {/* Раздел программы */}
+      {/* Заголовок раздела программы */}
       <Typography
         sx={{
           fontSize: 12,
@@ -239,8 +197,9 @@ export function ProfilePage() {
         ПРОГРАММА
       </Typography>
 
-      {/* Информация о программе */}
-      <Box
+      <RequestStatus {...overview} />
+      {overview.data && !active && <Typography sx={{ color: 'text.secondary', mb: 2 }}>Активной программы нет.</Typography>}
+      {progress && <Box
         sx={{
           bgcolor: 'background.paper',
           borderRadius: '20px',
@@ -273,11 +232,7 @@ export function ProfilePage() {
               fontWeight: 600,
             }}
           >
-            {isProgramLoading
-            ? 'Загрузка...'
-            : program
-              ? `${program.totalWeeks} недель`
-              : '—'}
+            {progress.weeks.length} недель
           </Typography>
         </Box>
 
@@ -305,73 +260,28 @@ export function ProfilePage() {
               color: 'primary.main',
             }}
           >
-            {isProgramLoading
-            ? 'Загрузка...'
-            : program
-              ? program.currentWeek
-              : '—'}
+            {selectedWeek ?? '—'}
           </Typography>
         </Box>
-      </Box>
-
-      {programError ? (
-  <Box sx={{ mb: 2 }}>
-    <Typography
-      sx={{
-        fontSize: 13,
-        color: 'error.main',
-        mb: 1,
-      }}
-    >
-      {programError}
-    </Typography>
-
-    <Box
-      component="button"
-      type="button"
-      onClick={retryProgram}
-      sx={{
-        bgcolor: 'primary.main',
-        color: 'primary.contrastText',
-        border: 0,
-        borderRadius: '12px',
-        px: 2,
-        py: 1,
-        cursor: 'pointer',
-      }}
-    >
-      Повторить
-    </Box>
-  </Box>
-) : !isProgramLoading && !program ? (
-  <Typography
-    sx={{
-      fontSize: 13,
-      color: 'text.secondary',
-      mb: 2,
-    }}
-  >
-    Нет активной программы тренировок.
-  </Typography>
-) : null}
+      </Box>}
 
       {/* Настройки профиля */}
       <ProfileMenuItem
         title="Изменить силовые показатели"
         icon="strength"
-        onClick={() => navigate('/profile/strength')}
+        to={active ? '/profile/strength' : undefined}
       />
 
       <ProfileMenuItem
         title="Округление рабочих весов"
         icon="settings"
-        onClick={() => navigate('/profile/rounding')}
+        to="/profile/rounding"
       />
 
       <ProfileMenuItem
         title="История тренировок"
         icon="history"
-        onClick={() => navigate('/profile/history')}
+        to="/profile/history"
       />
     </WorkoutShell>
   );

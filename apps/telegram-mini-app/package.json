@@ -1,7 +1,7 @@
 {
   "name": "telegram-mini-app",
   "version": "1.0.0",
-  "description": "SMART STRENGTH — Telegram Mini App для формирования тренировочных программ, прохождения тренировок и отслеживания спортивного прогресса.",
+  "description": "SMART STRENGTH Telegram Mini App",
   "main": "main.js",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
@@ -29,6 +29,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
     "@vitest/coverage-v8": "^5.1.2",
+    "jsdom": "^31.0.1",
     "typescript": "^7.0.2",
     "vite": "^8.3.8",
     "vitest": "^5.1.2"

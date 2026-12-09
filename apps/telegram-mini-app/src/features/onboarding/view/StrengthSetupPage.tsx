@@ -1,28 +1,31 @@
-import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState } from 'react';
+import { Navigate, useNavigate } from 'react-router-dom';
+import { trainingApi } from '../../../shared/api/trainingApi';
+import type { Exercise, StrengthRecommendation, StrengthStart, StrengthStartInput } from '../../../shared/api/trainingTypes';
+import { useApiResource } from '../../../shared/api/useApiResource';
+import { useAction } from '../../../shared/api/useAction';
+import { confirmedWrite } from '../../../shared/api/writeConfirmation';
+import { RequestStatus } from '../../../shared/ui/RequestStatus';
+import { WorkoutShell } from '../../../shared/ui/WorkoutShell';
+import { useTraining } from '../../program/model/TrainingContext';
+import { trainingEntry } from '../../program/model/trainingOverview';
+import { usesBodyWeight, validWeight } from '../../workout/model/workoutFlow';
 import { Box, TextField, Typography } from '@mui/material';
 
+import { BottomNav } from '../../../shared/ui/BottomNav';
 import { AppHeader } from '../../../shared/ui/AppHeader';
 import { PrimaryButton } from '../../../shared/ui/PrimaryButton';
 import { AppIcon } from '../../../shared/ui/AppIcon';
 
-import {
-  getExercises,
-  createTrainingCycle,
-} from '../../../shared/api/trainingApi';
+type ExerciseValue = { weight: string; reps: string };
 
-type Exercise = {
-  id: number;
-  name: string;
-  hasWeight: boolean;
+type StrengthFormProps = {
+  exercises: Exercise[];
+  starts?: StrengthStart[];
+  recommendations?: StrengthRecommendation[];
+  backTo?: string;
+  onSave: (values: StrengthStartInput[]) => Promise<void>;
 };
-
-type ExerciseValue = {
-  weight: string;
-  reps: string;
-};
-
-
 
 const inputStyles = {
   '& .MuiOutlinedInput-root': {
@@ -49,139 +52,70 @@ const inputStyles = {
   },
 };
 
+export async function createCycle(values: StrengthStartInput[]) {
+  const cycle = await confirmedWrite(trainingApi.activeCycle, () => trainingApi.createCycle(values), Boolean);
+  if (!cycle) throw new Error('Создание программы не подтверждено.');
+  return cycle;
+}
+
 export function StrengthSetupPage() {
+  const overview = useTraining();
+  if (!overview.data) return <WorkoutShell><RequestStatus {...overview} /></WorkoutShell>;
+  if (overview.data.stage !== 'new') return <Navigate to={trainingEntry(overview.data)} replace />;
+  return <InitialStrengthForm />;
+}
+
+function InitialStrengthForm() {
+  const exercises = useApiResource('exercise-catalog', trainingApi.exercises);
+  const overview = useTraining();
   const navigate = useNavigate();
+  if (!exercises.data) return <WorkoutShell><RequestStatus {...exercises} /></WorkoutShell>;
+  return <StrengthForm exercises={exercises.data} onSave={async values => {
+    await createCycle(values);
+    overview.retry();
+    navigate('/home', { replace: true });
+  }} />;
+}
 
-const [exercises, setExercises] = useState<Exercise[]>([]);
-const [values, setValues] = useState<Record<number, ExerciseValue>>({});
-const [showErrors, setShowErrors] = useState(false);
-
-const [isLoading, setIsLoading] = useState(true);
-const [isSubmitting, setIsSubmitting] = useState(false);
-const [apiError, setApiError] = useState('');
-const [loadAttempt, setLoadAttempt] = useState(0);
-
-useEffect(() => {
-  let cancelled = false;
-
-  async function loadExercises() {
-    setIsLoading(true);
-    setApiError('');
-
-    try {
-      const data = await getExercises();
-
-      if (cancelled) return;
-
-      const loadedExercises = data.map((exercise) => ({
-        id: exercise.id,
-        name: exercise.name,
-        hasWeight: exercise.id !== 2,
-      }));
-
-      setValues(
-        Object.fromEntries(
-          loadedExercises.map((exercise) => [
-            exercise.id,
-            { weight: '', reps: '' },
-          ]),
-        ),
-      );
-
-      setExercises(loadedExercises);
-    } catch (error) {
-      if (!cancelled) {
-        setApiError(
-          error instanceof Error
-            ? error.message
-            : 'Не удалось загрузить упражнения.',
-        );
-      }
-    } finally {
-      if (!cancelled) {
-        setIsLoading(false);
-      }
-    }
-  }
-
-  void loadExercises();
-
-  return () => {
-    cancelled = true;
-  };
-}, [loadAttempt]);
-
-  function updateValue(
-    id: number,
-    field: keyof ExerciseValue,
-    value: string
-  ) {
-    setValues((previous) => ({
-      ...previous,
-      [id]: {
-        ...previous[id],
-        [field]: value,
-      },
+export function StrengthForm({ exercises, starts, recommendations, backTo, onSave }: StrengthFormProps) {
+  const navigate = useNavigate();
+  const action = useAction();
+  const recommended = new Map(recommendations?.map(entry => [entry.exerciseId, entry]));
+  const [values, setValues] = useState<Record<number, ExerciseValue>>(() => {
+    const existing = new Map(starts?.map(entry => [entry.exerciseId, entry]));
+    return Object.fromEntries(exercises.map(exercise => {
+      const initial = existing.get(exercise.id);
+      const recommendation = recommended.get(exercise.id);
+      return [exercise.id, {
+        weight: String((recommendation ? recommendation.recommendedWeight : initial?.weight) ?? ''),
+        reps: String((recommendation ? recommendation.recommendedReps : initial?.repetitions) ?? ''),
+      }];
     }));
+  });
+  const [showErrors, setShowErrors] = useState(false);
+
+  function updateValue(id: number, field: keyof ExerciseValue, value: string) {
+    setValues(previous => ({ ...previous, [id]: { ...previous[id], [field]: value } }));
   }
 
-  function isValid(exercise: Exercise): boolean {
+  function toInput(exercise: Exercise): StrengthStartInput | null {
     const value = values[exercise.id];
     const repetitions = Number(value.reps);
-    const weight = Number(value.weight);
-
-    const repetitionsValid =
-      value.reps.trim() !== '' &&
-      Number.isInteger(repetitions) &&
-      repetitions >= 1 &&
-      repetitions <= 10;
-
-    const weightValid =
-      !exercise.hasWeight ||
-      (
-        value.weight.trim() !== '' &&
-        Number.isFinite(weight) &&
-        weight >= 0
-      );
-
-    return repetitionsValid && weightValid;
+    const weight = value.weight.trim() === '' ? null : Number(value.weight.replace(',', '.'));
+    if (!Number.isInteger(repetitions) || repetitions < 1 || repetitions > 10) return null;
+    if (weight === null ? !usesBodyWeight(exercise.name) : !validWeight(weight)) return null;
+    return { exerciseId: exercise.id, weight, repetitions };
   }
 
-const allValid =
-  exercises.length === 11 && exercises.every(isValid);
+  const allValid = exercises.length > 0 && exercises.every(exercise => toInput(exercise) !== null);
+  const title = recommendations ? 'Твои новые силовые' : starts ? 'Изменить силовые показатели' : 'Стартовые силовые показатели';
 
-async function handleContinue() {
-  if (isLoading || isSubmitting) return;
-
-  setShowErrors(true);
-
-  if (!allValid) return;
-
-  setIsSubmitting(true);
-  setApiError('');
-
-  try {
-    await createTrainingCycle({
-      strengthStartRequests: exercises.map((exercise) => ({
-        exerciseId: exercise.id,
-        weight: exercise.hasWeight
-          ? Number(values[exercise.id].weight)
-          : null,
-        repetitions: Number(values[exercise.id].reps),
-      })),
-    });
-
-    navigate('/home');
-  } catch (error) {
-    setApiError(
-      error instanceof Error
-        ? error.message
-        : 'Не удалось создать тренировочную программу.',
-    );
-  } finally {
-    setIsSubmitting(false);
+  function handleContinue() {
+    setShowErrors(true);
+    if (!allValid) return;
+    const input = exercises.flatMap(exercise => toInput(exercise) ?? []);
+    void action.run(() => onSave(input));
   }
-}
 
 
   return (
@@ -206,10 +140,11 @@ async function handleContinue() {
         <AppHeader />
 
         <Box component="main" sx={{ pt: 2 }}>
+        <Box component="form" noValidate onSubmit={event => { event.preventDefault(); handleContinue(); }}>
           <Box
             component="button"
             type="button"
-            onClick={() => navigate('/welcome')}
+            onClick={() => navigate(backTo ?? (starts ? '/profile' : '/welcome'))}
             sx={{
               display: 'flex',
               alignItems: 'center',
@@ -241,7 +176,7 @@ async function handleContinue() {
               mb: 1,
             }}
           >
-            Стартовые силовые показатели
+            {title}
           </Typography>
 
           <Typography
@@ -252,8 +187,9 @@ async function handleContinue() {
               mb: 2,
             }}
           >
-            Введи вес и число повторений до отказа.
-            Эти данные можно изменить позже в настройках.
+            {recommendations
+              ? 'Проверь рекомендованные стартовые результаты. При необходимости измени их перед запуском новой программы.'
+              : 'Введи вес и число повторений до отказа. Эти данные можно изменить позже в настройках.'}
           </Typography>
 
           <Box
@@ -283,7 +219,7 @@ async function handleContinue() {
                   fontWeight: 600,
                 }}
               >
-                Как заполнить
+                {recommendations ? 'Рекомендации программы' : 'Как заполнить'}
               </Typography>
             </Box>
 
@@ -294,8 +230,9 @@ async function handleContinue() {
                 lineHeight: 1.4,
               }}
             >
-              Например: 80 кг на 5 повторений до отказа
-              — вводи 80 и 5.
+              {recommendations
+                ? 'Программа использует рабочие результаты предыдущего цикла. Для старта укажи от 1 до 10 повторений.'
+                : 'Например, для 80 кг на 5 повторений введи 80 и 5.'}
             </Typography>
           </Box>
 
@@ -324,47 +261,17 @@ async function handleContinue() {
               gap: 1.5,
             }}
           >
-          {isLoading && (
-            <Typography sx={{ color: 'text.secondary', fontSize: 14 }}>
-              Загрузка упражнений...
-            </Typography>
-          )}
-
-          {!isLoading && exercises.length !== 11 && (
-            <Box>
-              <Typography sx={{ color: 'text.secondary', mb: 1 }}>
-                Не удалось загрузить полный список упражнений.
-              </Typography>
-
-              <PrimaryButton
-                onClick={() => setLoadAttempt((previous) => previous + 1)}
-              >
-                Повторить загрузку
-              </PrimaryButton>
-            </Box>
-          )}
-            {exercises.map((exercise) => {
+            {exercises.map((exercise, index) => {
               const value = values[exercise.id];
-              const invalid =
-                showErrors && !isValid(exercise);
-
-              const invalidWeight =
-                exercise.hasWeight &&
-                (
-                  !value.weight.trim() ||
-                  !Number.isFinite(Number(value.weight)) ||
-                  Number(value.weight) < 0
-                );
-
-              const invalidReps =
-                !value.reps.trim() ||
-                !Number.isInteger(Number(value.reps)) ||
-                Number(value.reps) < 1 ||
-                Number(value.reps) > 10;
+              const recommendation = recommended.get(exercise.id);
+              const bodyWeight = usesBodyWeight(exercise.name);
+              const invalidWeight = value.weight.trim() === '' ? !bodyWeight : !validWeight(Number(value.weight.replace(',', '.')));
+              const repetitions = Number(value.reps);
+              const invalidReps = !Number.isInteger(repetitions) || repetitions < 1 || repetitions > 10;
 
               return (
                 <Box
-                  key={exercise.id}
+                  key={index + 1}
                   sx={{
                     bgcolor: 'background.paper',
                     borderRadius: '14px',
@@ -392,7 +299,7 @@ async function handleContinue() {
                         flexShrink: 0,
                       }}
                     >
-                      {exercise.id}
+                      {index + 1}
                     </Box>
 
                     <Typography
@@ -405,6 +312,12 @@ async function handleContinue() {
                     </Typography>
                   </Box>
 
+                  {recommendation && (
+                    <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.5, mb: 1 }}>
+                      <Typography variant="caption" sx={{ color: 'text.secondary' }}>Предыдущий старт<br />{recommendation.previousWeight ?? 'Свой вес'}{recommendation.previousWeight !== null && ' кг'} × {recommendation.previousReps}</Typography>
+                      <Typography variant="caption" sx={{ color: 'primary.main' }}>Рекомендовано<br />{recommendation.recommendedWeight ?? 'Свой вес'}{recommendation.recommendedWeight !== null && ' кг'} × {recommendation.recommendedReps}</Typography>
+                    </Box>
+                  )}
                   <Box
                     sx={{
                       display: 'grid',
@@ -412,7 +325,7 @@ async function handleContinue() {
                       gap: 1.5,
                     }}
                   >
-                    {exercise.hasWeight && (
+                    {(!bodyWeight || starts || recommendations) && (
                       <Box sx={{ minWidth: 0 }}>
                         <Typography
                           sx={{
@@ -437,11 +350,12 @@ async function handleContinue() {
                               event.target.value
                             )
                           }
-                          error={invalid && invalidWeight}
+                          error={showErrors && invalidWeight}
+                          disabled={action.busy}
                           slotProps={{
                             htmlInput: {
                               min: 0,
-                              step: 0.5,
+                              step: 0.01,
                               inputMode: 'decimal',
                               'aria-label':
                                 `Вес: ${exercise.name}`,
@@ -476,7 +390,9 @@ async function handleContinue() {
                             event.target.value
                           )
                         }
-                        error={invalid && invalidReps}
+                        error={(showErrors || Boolean(recommendation)) && invalidReps}
+                        helperText={recommendation && invalidReps ? 'Укажи от 1 до 10' : undefined}
+                        disabled={action.busy}
                         slotProps={{
                           htmlInput: {
                             min: 1,
@@ -505,31 +421,15 @@ async function handleContinue() {
                 mt: 2,
               }}
             >
-              Заполни все упражнения: вес от 0 кг и 1–10 повторений.
+              Проверь вес и укажи от 1 до 10 повторений для каждого упражнения.
             </Typography>
           )}
 
-          {apiError && (
-            <Typography
-              role="alert"
-              sx={{
-                color: '#F08078',
-                fontSize: 13,
-                mt: 2,
-              }}
-            >
-              {apiError}
-            </Typography>
-          )}
-
+          <RequestStatus error={action.error} />
           <Box sx={{ mt: 3 }}>
             <PrimaryButton
-              onClick={handleContinue}
-              disabled={
-                isLoading ||
-                isSubmitting ||
-                exercises.length !== 11
-              }
+              type="submit"
+              disabled={action.busy}
               endIcon={
                 <AppIcon
                   name="arrow-right"
@@ -538,13 +438,13 @@ async function handleContinue() {
                 />
               }
             >
-              {isSubmitting
-                ? 'Создаём программу...'
-                : 'На главную страницу'}
+              {action.busy ? 'Сохраняем…' : recommendations ? 'Продолжить' : starts ? 'Сохранить показатели' : 'Создать программу'}
             </PrimaryButton>
           </Box>
         </Box>
+        </Box>
       </Box>
+      {(starts || recommendations) && <BottomNav />}
     </Box>
   );
 }
