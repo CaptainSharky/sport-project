@@ -3,9 +3,11 @@ import { WorkoutShell } from '../../../shared/ui/WorkoutShell';
 import { AppIcon } from '../../../shared/ui/AppIcon';
 import { PrimaryButton } from '../../../shared/ui/PrimaryButton';
 import { useWorkoutHistory } from '../model/useWorkoutHistory';
+import { useNavigate } from 'react-router-dom';
 
 export function WorkoutHistoryPage() {
   const { workouts, loading, error, hasMore, loadMore, retry } = useWorkoutHistory();
+  const navigate = useNavigate();
 
   return (
     <WorkoutShell>
@@ -25,7 +27,21 @@ export function WorkoutHistoryPage() {
 
       <Box sx={{ display: 'grid', gap: 1.5 }}>
         {workouts.map(workout => (
-          <Box key={workout.workoutId} sx={{
+          <Box
+  key={workout.workoutId}
+  component="button"
+  type="button"
+  onClick={() =>
+    navigate(
+      `/workout/${workout.dayNumber}/plan?workoutId=${encodeURIComponent(workout.workoutId)}`,
+    )
+  }
+  sx={{
+    width: '100%',
+    border: 0,
+    cursor: 'pointer',
+    textAlign: 'left',
+    color: 'text.primary',
             display: 'flex', alignItems: 'center', gap: 1.5,
             bgcolor: 'background.paper', borderRadius: '20px',
             px: 2, py: 2.5, minHeight: 92, boxSizing: 'border-box',

@@ -6,7 +6,12 @@ import { AppIcon } from '../../../shared/ui/AppIcon';
 import { PrimaryButton } from '../../../shared/ui/PrimaryButton';
 import { WorkoutShell } from '../../../shared/ui/WorkoutShell';
 
-import { completeWorkoutSet } from '../../../shared/api/trainingApi';
+import {
+  completeWorkoutSet,
+  getWorkoutDetails,
+} from '../../../shared/api/trainingApi';
+
+import { confirmedWrite } from '../../../shared/api/writeConfirmation';
 import type { WorkoutSetResponse } from '../../../shared/api/trainingApiTypes';
 
 import { useWorkoutDetails } from '../model/useWorkoutDetails';
@@ -163,9 +168,11 @@ function formatActual(set: WorkoutSetResponse) {
 
 function WorkingSetForm({
   set,
+  workoutId,
   onSaved,
 }: {
   set: WorkoutSetResponse;
+  workoutId: string;
   onSaved: () => void;
 }) {
   const [weight, setWeight] = useState(
@@ -207,10 +214,26 @@ function WorkingSetForm({
     setError('');
 
     try {
-      await completeWorkoutSet(set.id, {
-        actualWeight: withWeight ? weight : null,
-        actualReps: reps,
-      });
+      const result = {
+  actualWeight: withWeight ? weight : null,
+  actualReps: reps,
+};
+
+await confirmedWrite(
+  () => getWorkoutDetails(workoutId),
+  () => completeWorkoutSet(set.id, result),
+  data =>
+    data.exercises.some(exercise =>
+      exercise.sets.some(item =>
+        item.id === set.id &&
+        item.status === 'COMPLETED' &&
+        item.actualWeight === result.actualWeight &&
+        item.actualReps === result.actualReps,
+      ),
+    ),
+);
+
+onSaved();
 
       onSaved();
     } catch (err) {
@@ -729,6 +752,7 @@ export function ExerciseSetsPage() {
               <WorkingSetForm
                 key={set.id}
                 set={set}
+                workoutId={workoutId}
                 onSaved={() => {
                   setOpenedSetId(null);
 

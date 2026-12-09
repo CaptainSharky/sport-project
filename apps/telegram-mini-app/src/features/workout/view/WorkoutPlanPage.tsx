@@ -110,7 +110,7 @@ export function WorkoutPlanPage() {
         <Typography
           sx={{ color: 'text.secondary', fontSize: 13 }}
         >
-          План тренировки
+          {done ? 'Результаты тренировки' : 'План тренировки'}
         </Typography>
       </Box>
 
@@ -129,7 +129,9 @@ export function WorkoutPlanPage() {
           mb: 1.5,
         }}
       >
-        Ознакомься с упражнениями перед началом.
+        {done
+  ? 'Фактические результаты завершённой тренировки.'
+  : 'Ознакомься с упражнениями перед началом.'}
       </Typography>
 
       <Box sx={{ display: 'grid', gap: 1.5 }}>
@@ -177,6 +179,26 @@ export function WorkoutPlanPage() {
               >
                 {exercise.exerciseName}
               </Typography>
+
+              {done && exercise.sets
+  .filter(set => set.status === 'COMPLETED')
+  .map(set => (
+    <Typography
+      key={set.id}
+      sx={{
+        fontSize: 12,
+        color: 'text.secondary',
+        mt: 0.5,
+      }}
+    >
+      {set.blockNumber === 1 ? 'Тестовый' : 'Рабочий'}
+      {' подход '}{set.setNumber}: {' '}
+      {set.actualWeight !== null
+        ? `${set.actualWeight} кг × `
+        : ''}
+      {set.actualReps ?? '—'} повторений
+    </Typography>
+  ))}
             </Box>
 
             <Box

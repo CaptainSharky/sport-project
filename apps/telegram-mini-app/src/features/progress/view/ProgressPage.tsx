@@ -127,6 +127,13 @@ export function ProgressPage() {
           ))}
         </Box>
       )}
+      <Box sx={{ mt: 2 }}>
+  <PrimaryButton
+    onClick={() => navigate('/profile/history')}
+  >
+    История всех тренировок
+  </PrimaryButton>
+</Box>
     </WorkoutShell>
   );
 }

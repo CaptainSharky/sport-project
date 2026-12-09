@@ -117,7 +117,13 @@ function WeightChart({
         component="svg"
         viewBox={`0 0 ${width} ${height}`}
         role="img"
-        aria-label="График динамики рабочего веса"
+        aria-label={
+  `График динамики рабочего веса. ${
+    data.map(item =>
+      `Неделя ${item.weekNumber}, ${formatWeight(item.weight)}`
+    ).join('; ')
+  }`
+}
         sx={{
           display: 'block',
           width: '100%',
