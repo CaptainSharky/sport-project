@@ -36,7 +36,7 @@ jobs:
       - name: Build application
         env:
           VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
-            VITE_MARKETPLACE_API_URL: ${{ vars.VITE_MARKETPLACE_API_URL || 'https://2.27.46.152' }}
+          VITE_MARKETPLACE_API_URL: ${{ vars.VITE_MARKETPLACE_API_URL || 'https://2.27.46.152' }}
         run: npm run build
       - name: Deploy to Cloudflare Pages
         uses: cloudflare/wrangler-action@v4
