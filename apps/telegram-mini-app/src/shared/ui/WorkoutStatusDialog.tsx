@@ -22,6 +22,8 @@ type WorkoutStatusDialogProps = {
   onSuccess?: () => void;
   week?: number;
   day?: number;
+  errorTitle?: string;
+  errorMessage?: string;
 };
 
 export function WorkoutStatusDialog({
@@ -32,6 +34,8 @@ export function WorkoutStatusDialog({
   onSuccess,
   week,
   day,
+  errorTitle = 'Не удалось сохранить подход',
+  errorMessage = 'Проверь соединение и попробуй ещё раз.',
 }: WorkoutStatusDialogProps) {
   const isLoading = status === 'loading';
 
@@ -296,7 +300,7 @@ export function WorkoutStatusDialog({
                 mb: 1.5,
               }}
             >
-              Не удалось сохранить подход
+              {errorTitle}
             </Typography>
 
             <Typography
@@ -307,8 +311,7 @@ export function WorkoutStatusDialog({
                 mb: 2,
               }}
             >
-              Проверь соединение и попробуй
-              ещё раз.
+              {errorMessage}
             </Typography>
 
             <Button

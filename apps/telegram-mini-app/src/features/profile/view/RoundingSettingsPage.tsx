@@ -1,97 +1,317 @@
-import { useState } from 'react';
-import { Box, IconButton, TextField, Typography } from '@mui/material';
+import { Box, Typography } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
-import { trainingApi } from '../../../shared/api/trainingApi';
-import type { Exercise, RoundingSetting } from '../../../shared/api/trainingTypes';
-import { useAction } from '../../../shared/api/useAction';
-import { useApiResource } from '../../../shared/api/useApiResource';
-import { confirmedWrite } from '../../../shared/api/writeConfirmation';
+
 import { AppIcon } from '../../../shared/ui/AppIcon';
 import { PrimaryButton } from '../../../shared/ui/PrimaryButton';
-import { RequestStatus } from '../../../shared/ui/RequestStatus';
 import { WorkoutShell } from '../../../shared/ui/WorkoutShell';
-import { useTraining } from '../../program/model/TrainingContext';
-import { usesBodyWeight } from '../../workout/model/workoutFlow';
 
-export function RoundingSettingsPage() {
-  const settings = useApiResource('rounding', async signal => {
-    const [exercises, rounding] = await Promise.all([trainingApi.exercises(signal), trainingApi.roundingSettings(signal)]);
-    return { exercises, rounding };
-  });
+import { useRoundingSettings } from '../model/useRoundingSettings';
+
+type StepButtonProps = {
+  direction: -1 | 1;
+  disabled: boolean;
+  onClick: () => void;
+  label: string;
+};
+
+function StepButton({
+  direction,
+  disabled,
+  onClick,
+  label,
+}: StepButtonProps) {
   return (
-    <WorkoutShell>
-      <Typography component="h1" sx={{ fontSize: 20, fontWeight: 700, mb: 1 }}>Округление рабочих весов</Typography>
-      <Typography sx={{ color: 'text.secondary', mb: 1.5 }}>Укажи индивидуальный шаг округления для каждого упражнения с весом.</Typography>
-      <RequestStatus {...settings} />
-      {settings.data && <RoundingForm exercises={settings.data.exercises} initial={settings.data.rounding} />}
-    </WorkoutShell>
+    <Box
+      component="button"
+      type="button"
+      aria-label={label}
+      disabled={disabled}
+      onClick={onClick}
+      sx={{
+        width: 44,
+        height: 44,
+        border: 0,
+        borderRadius: '12px',
+        bgcolor: '#344849',
+        color: 'text.primary',
+        display: 'grid',
+        placeItems: 'center',
+        flexShrink: 0,
+        cursor: 'pointer',
+        fontSize: 24,
+        fontWeight: 600,
+        lineHeight: 1,
+
+        '&:disabled': {
+          opacity: 0.4,
+          cursor: 'default',
+        },
+
+        '&:focus-visible': {
+          outline: '2px solid',
+          outlineColor: 'primary.main',
+        },
+
+        '&:active:not(:disabled)': {
+          bgcolor: '#405758',
+        },
+      }}
+    >
+      {direction === -1 ? '−' : '+'}
+    </Box>
   );
 }
 
-function RoundingForm({ exercises, initial }: { exercises: Exercise[]; initial: RoundingSetting[] }) {
+export function RoundingSettingsPage() {
   const navigate = useNavigate();
-  const overview = useTraining();
-  const action = useAction();
-  const [saved, setSaved] = useState(initial);
-  const [values, setValues] = useState<Record<number, string>>(() => Object.fromEntries(initial.map(item => [item.exerciseId, String(item.roundingStep)])));
-  const supported = exercises.filter(exercise => !usesBodyWeight(exercise.name) && values[exercise.id] !== undefined);
-  const numberOf = (id: number) => Number(values[id].replace(',', '.'));
-  const dirty = supported.map(exercise => ({ exerciseId: exercise.id, roundingStep: numberOf(exercise.id) })).filter(item =>
-    !saved.some(setting => setting.exerciseId === item.exerciseId && setting.roundingStep === item.roundingStep),
-  );
 
-  function update(id: number, value: string) {
-    setValues(previous => ({ ...previous, [id]: value }));
-  }
+  const {
+    exercises,
+    values,
+    loading,
+    saving,
+    error,
+    saveError,
+    hasChanges,
+    minStep,
+    maxStep,
+    changeStep,
+    save,
+    reload,
+  } = useRoundingSettings();
 
-  function adjust(id: number, delta: number) {
-    const value = numberOf(id);
-    const next = Math.min(9999.99, Math.max(0.01, (Number.isFinite(value) ? value : 0) + delta));
-    update(id, String(Number(next.toFixed(2))));
-  }
+  async function handleSave() {
+    const success = await save();
 
-  function save() {
-    const invalid = dirty.some(({ roundingStep }) => !Number.isFinite(roundingStep) || roundingStep < 0.01 || roundingStep > 9999.99 || Number(roundingStep.toFixed(2)) !== roundingStep);
-    if (invalid) { action.setError('Шаг должен быть от 0,01 до 9999,99 кг с точностью до 0,01.'); return; }
-    void action.run(async () => {
-      try {
-        for (const { exerciseId, roundingStep } of dirty) {
-          const current = await confirmedWrite(
-            () => trainingApi.roundingSettings(),
-            () => trainingApi.updateRounding(exerciseId, roundingStep),
-            values => values.some(item => item.exerciseId === exerciseId && item.roundingStep === roundingStep),
-          );
-          setSaved(current);
-        }
-      } catch (error) {
-        const current = await trainingApi.roundingSettings().catch(() => undefined);
-        if (current) setSaved(current);
-        throw error;
-      } finally {
-        if (dirty.length) overview.retry();
-      }
-      navigate('/profile');
-    });
+    if (success) {
+      navigate('/profile', { replace: true });
+    }
   }
 
   return (
-    <Box component="form" noValidate onSubmit={event => { event.preventDefault(); save(); }} sx={{ display: 'grid', gap: 1.25 }}>
-      {supported.map(exercise => (
-        <Box key={exercise.id} sx={{ bgcolor: 'background.paper', borderRadius: '17px', p: 1.75 }}>
-          <Typography sx={{ mb: 1.25 }}>{exercise.name}</Typography>
-          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
-            <Typography sx={{ color: 'text.secondary' }}>Шаг, кг</Typography>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-              <IconButton aria-label={`Уменьшить шаг — ${exercise.name}`} disabled={action.busy || numberOf(exercise.id) <= 0.01} onClick={() => adjust(exercise.id, -0.5)} sx={{ borderRadius: 2, bgcolor: '#354B49' }}><AppIcon name="minus" size={18} /></IconButton>
-              <TextField size="small" value={values[exercise.id]} disabled={action.busy} onChange={event => update(exercise.id, event.target.value)} slotProps={{ htmlInput: { inputMode: 'decimal', 'aria-label': `Шаг — ${exercise.name}` } }} sx={{ width: 90, '& input': { textAlign: 'center', color: 'primary.main' } }} />
-              <IconButton aria-label={`Увеличить шаг — ${exercise.name}`} disabled={action.busy || numberOf(exercise.id) >= 9999.99} onClick={() => adjust(exercise.id, 0.5)} sx={{ borderRadius: 2, bgcolor: '#354B49' }}><AppIcon name="plus" size={18} /></IconButton>
-            </Box>
-          </Box>
+    <WorkoutShell>
+      {/* Возвращение в профиль */}
+      <Box
+        component="button"
+        type="button"
+        disabled={saving}
+        onClick={() => navigate('/profile')}
+        sx={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 1,
+          bgcolor: 'transparent',
+          border: 0,
+          color: 'text.secondary',
+          p: 0,
+          mb: 2,
+          cursor: saving ? 'default' : 'pointer',
+        }}
+      >
+        <AppIcon
+          name="arrow-left"
+          size={20}
+        />
+
+        <Typography sx={{ fontSize: 13 }}>
+          Профиль и настройки
+        </Typography>
+      </Box>
+
+      {/* Заголовок */}
+      <Typography
+        component="h1"
+        sx={{
+          fontSize: 18,
+          fontWeight: 600,
+          mb: 1.5,
+        }}
+      >
+        Округление рабочих весов
+      </Typography>
+
+      <Typography
+        sx={{
+          fontSize: 14,
+          color: 'text.secondary',
+          lineHeight: 1.5,
+          mb: 2,
+        }}
+      >
+        Все упражнения одним списком,
+        с индивидуальным шагом округления.
+      </Typography>
+
+      {/* Загрузка */}
+      {loading && (
+        <Typography sx={{ color: 'text.secondary' }}>
+          Загрузка настроек...
+        </Typography>
+      )}
+
+      {/* Ошибка загрузки */}
+      {!loading && error && (
+        <Box>
+          <Typography
+            role="alert"
+            sx={{
+              color: 'error.main',
+              fontSize: 14,
+              mb: 2,
+            }}
+          >
+            {error}
+          </Typography>
+
+          <PrimaryButton onClick={reload}>
+            Повторить загрузку
+          </PrimaryButton>
         </Box>
-      ))}
-      {supported.length === 0 && <Typography sx={{ color: 'text.secondary' }}>Настроек округления пока нет.</Typography>}
-      <RequestStatus error={action.error} />
-      <PrimaryButton type="submit" disabled={action.busy || !dirty.length}>{action.busy ? 'Сохраняем…' : 'Сохранить настройки'}</PrimaryButton>
-    </Box>
+      )}
+
+      {/* Пустой список */}
+      {!loading && !error && exercises.length === 0 && (
+        <Typography sx={{ color: 'text.secondary' }}>
+          Настройки округления пока недоступны.
+        </Typography>
+      )}
+
+      {/* Карточки упражнений */}
+      {!loading && !error && exercises.length > 0 && (
+        <>
+          <Box
+            sx={{
+              display: 'grid',
+              gap: 1.5,
+            }}
+          >
+            {exercises.map(exercise => {
+              const value =
+                values[exercise.exerciseId];
+
+              return (
+                <Box
+                  key={exercise.exerciseId}
+                  sx={{
+                    bgcolor: 'background.paper',
+                    borderRadius: '18px',
+                    p: 2,
+                  }}
+                >
+                  {/* Название упражнения */}
+                  <Typography
+                    sx={{
+                      fontSize: 14,
+                      fontWeight: 500,
+                      mb: 1.5,
+                    }}
+                  >
+                    {exercise.exerciseName}
+                  </Typography>
+
+                  {/* Настройка шага */}
+                  <Box
+                    sx={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 1,
+                    }}
+                  >
+                    <Typography
+                      sx={{
+                        fontSize: 14,
+                        color: 'text.secondary',
+                      }}
+                    >
+                      Шаг, кг
+                    </Typography>
+
+                    <Box
+                      sx={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 1.5,
+                      }}
+                    >
+                      <StepButton
+                        direction={-1}
+                        disabled={
+                          saving || value <= minStep
+                        }
+                        label={`Уменьшить шаг: ${exercise.exerciseName}`}
+                        onClick={() =>
+                          changeStep(
+                            exercise.exerciseId,
+                            -1,
+                          )
+                        }
+                      />
+
+                      <Typography
+                        aria-live="polite"
+                        sx={{
+                          minWidth: 32,
+                          textAlign: 'center',
+                          fontSize: 16,
+                          fontWeight: 500,
+                          color: 'primary.main',
+                          fontVariantNumeric: 'tabular-nums',
+                        }}
+                      >
+                        {value.toLocaleString('ru-RU', {
+                          maximumFractionDigits: 2,
+                          useGrouping: false,
+                        })}
+                      </Typography>
+
+                      <StepButton
+                        direction={1}
+                        disabled={
+                          saving || value >= maxStep
+                        }
+                        label={`Увеличить шаг: ${exercise.exerciseName}`}
+                        onClick={() =>
+                          changeStep(
+                            exercise.exerciseId,
+                            1,
+                          )
+                        }
+                      />
+                    </Box>
+                  </Box>
+                </Box>
+              );
+            })}
+          </Box>
+
+          {/* Ошибка сохранения */}
+          {saveError && (
+            <Typography
+              role="alert"
+              sx={{
+                color: 'error.main',
+                fontSize: 13,
+                mt: 2,
+              }}
+            >
+              {saveError}
+            </Typography>
+          )}
+
+          {/* Кнопка сохранения */}
+          <Box sx={{ mt: 3, mb: 2 }}>
+            <PrimaryButton
+              onClick={handleSave}
+              disabled={saving || !hasChanges}
+            >
+              {saving
+                ? 'Сохраняем настройки...'
+                : 'Сохранить настройки'}
+            </PrimaryButton>
+          </Box>
+        </>
+      )}
+    </WorkoutShell>
   );
 }
