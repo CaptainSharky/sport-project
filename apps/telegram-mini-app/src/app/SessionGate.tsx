@@ -6,8 +6,11 @@ import { errorMessage } from '../shared/api/useApiResource';
 import { getTelegramAdapter } from '../shared/telegram/telegramAdapter';
 import { AppHeader } from '../shared/ui/AppHeader';
 import { RequestStatus } from '../shared/ui/RequestStatus';
+import { useLocation } from 'react-router-dom';
 
 const SessionContext = createContext<MyProfile | null>(null);
+
+export function useOptionalAccountProfile() { return useContext(SessionContext); }
 
 export function useAccountProfile() {
   const profile = useContext(SessionContext);
@@ -16,6 +19,8 @@ export function useAccountProfile() {
 }
 
 export function SessionGate({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation();
+  const publicMarketplace = pathname === '/marketplace' || /^\/marketplace\/(courses|watch)\/[^/]+$/.test(pathname);
   const [session, setSession] = useState<{ initData: string; profile: MyProfile } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -48,6 +53,8 @@ export function SessionGate({ children }: { children: ReactNode }) {
   if (session?.initData === initData) {
     return <SessionContext.Provider key={session.profile.id} value={session.profile}>{children}</SessionContext.Provider>;
   }
+
+  if (!loading && publicMarketplace) return <SessionContext.Provider value={null}>{children}</SessionContext.Provider>;
 
   return (
     <Box sx={{ maxWidth: 520, mx: 'auto', px: 2, pt: 'max(12px, env(safe-area-inset-top))' }}>

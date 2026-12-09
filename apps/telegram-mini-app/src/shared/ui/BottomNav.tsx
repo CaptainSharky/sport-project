@@ -6,6 +6,7 @@ import {
 
 import { useLocation, useNavigate } from 'react-router-dom';
 import { AppIcon } from './AppIcon';
+import StorefrontOutlinedIcon from '@mui/icons-material/StorefrontOutlined';
 
 const items = [
   { label: 'Главная', icon: 'house', path: '/home' },
@@ -14,7 +15,7 @@ const items = [
     icon: 'calendar-days',
     path: '/program',
   },
-  { label: 'Actions', icon: 'actions', path: null },
+  { label: 'Магазин', icon: 'actions', path: '/marketplace' },
   {
     label: 'Прогресс',
     icon: 'chart-no-axes-combined',
@@ -33,6 +34,8 @@ export function BottomNav() {
   : location.pathname.startsWith('/program') ||
       location.pathname.startsWith('/workout')
     ? 1
+    : location.pathname.startsWith('/marketplace')
+      ? 2
     : location.pathname.startsWith('/profile')
       ? 4
       : location.pathname.startsWith('/progress')
@@ -66,7 +69,7 @@ export function BottomNav() {
             key={item.label}
             label={item.label}
             icon={
-              <AppIcon
+              item.path === '/marketplace' ? <StorefrontOutlinedIcon sx={{ fontSize: 21 }} /> : <AppIcon
                 name={item.icon}
                 size={21}
                 inactive={selected !== index}

@@ -49,3 +49,6 @@ npm test
 ```bash
 node scripts/verify-smart-training.mjs http://127.0.0.1:8080
 ```
+# Маркетплейс
+
+Адреса Accounts и Marketplace настраиваются отдельно через `VITE_ACCOUNTS_API_URL` и `VITE_MARKETPLACE_API_URL`; образец находится в `.env.example`. Скопируйте его в `.env` перед локальным запуском. Покупки работают только в Telegram и требуют работающей серверной обработки платежей. Адрес фронтенда должен быть разрешён CORS на обоих сервисах.

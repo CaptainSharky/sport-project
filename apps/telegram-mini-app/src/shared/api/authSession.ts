@@ -114,19 +114,23 @@ export async function getAccessToken(): Promise<string> {
 }
 
 export async function authorizedRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
+  return withAuthorizedSession((token, signal) => apiRequest<T>(path, { ...options, signal }, token), options.signal);
+}
+
+export async function withAuthorizedSession<T>(request: (token: string, signal: AbortSignal) => Promise<T>, externalSignal?: AbortSignal | null): Promise<T> {
   const currentSession = lifetime.signal;
-  const signal = options.signal ? AbortSignal.any([options.signal, currentSession]) : currentSession;
+  const signal = externalSignal ? AbortSignal.any([externalSignal, currentSession]) : currentSession;
   const accessToken = await getAccessToken();
   signal.throwIfAborted();
   try {
-    return await apiRequest<T>(path, { ...options, signal }, accessToken);
+    return await request(accessToken, signal);
   } catch (error) {
     if (!(error instanceof ApiError) || error.status !== 401) throw error;
     signal.throwIfAborted();
     const updated = tokens && tokens.accessToken !== accessToken ? tokens : await refreshTokens();
     signal.throwIfAborted();
     try {
-      return await apiRequest<T>(path, { ...options, signal }, updated.accessToken);
+      return await request(updated.accessToken, signal);
     } catch (retryError) {
       if (!currentSession.aborted && retryError instanceof ApiError && retryError.status === 401) clearSession();
       throw retryError;
