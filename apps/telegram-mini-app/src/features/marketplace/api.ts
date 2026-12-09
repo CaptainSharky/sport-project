@@ -1,6 +1,6 @@
 import { ACCOUNTS_V2_URL, MARKETPLACE_URL } from '../../shared/api/apiConfig';
 import { ApiError, requestJson } from '../../shared/api/apiClient';
-import { withAuthorizedSession } from '../../shared/api/authSession';
+import { hasSession, withAuthorizedSession } from '../../shared/api/authSession';
 
 export type Category = 'strength' | 'cardio' | 'mobility' | 'recovery';
 export type Level = 'beginner' | 'intermediate' | 'advanced';
@@ -30,7 +30,7 @@ const id = (value: string) => encodeURIComponent(value);
 
 export const marketplace = {
   catalog: (query: URLSearchParams) => market<CoursePage>(`/courses?${query}`, {}, false),
-  detail: (courseId: string) => market<CourseDetail>(`/courses/${id(courseId)}`),
+  detail: (courseId: string) => market<CourseDetail>(`/courses/${id(courseId)}`, {}, hasSession()),
   library: (offset = 0) => market<CoursePage>(`/me/library?limit=20&offset=${offset}`),
   creatorCourses: (offset = 0) => market<CoursePage>(`/creator/courses?limit=20&offset=${offset}`),
   sales: (offset = 0) => market<Sales>(`/creator/sales?limit=20&offset=${offset}`),
@@ -44,7 +44,7 @@ export const marketplace = {
   deleteLesson: (lessonId: string) => market<void>(`/creator/lessons/${id(lessonId)}`, json('DELETE')),
   publish: (courseId: string) => market<Course>(`/creator/courses/${id(courseId)}/publish`, json('POST')),
   archive: (courseId: string) => market<Course>(`/creator/courses/${id(courseId)}/archive`, json('POST')),
-  playback: (lessonId: string) => market<{ url: string; expiresIn: number; contentType: string }>(`/lessons/${id(lessonId)}/playback`, json('POST')),
+  playback: (lessonId: string) => market<{ url: string; expiresIn: number; contentType: string }>(`/lessons/${id(lessonId)}/playback`, json('POST'), hasSession()),
   checkout: (courseId: string, key: string) => market<{ order: Order; currency: 'XTR' }>(`/courses/${id(courseId)}/checkout`, { method: 'POST', headers: { 'Idempotency-Key': key } }),
   order: (orderId: string) => market<{ order: Order; currency: 'XTR' }>(`/orders/${id(orderId)}`),
 };

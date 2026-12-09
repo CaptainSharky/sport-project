@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { MarketplacePage } from './MarketplacePages';
 
 vi.mock('./api', () => ({ marketplace: { catalog: vi.fn().mockResolvedValue({ items: [{ id:'course-1', title:'Силовая база', description:'Тренировка', category:'strength', level:'beginner', priceXtr:100, coverUrl:null }], limit:20, offset:0, hasMore:false }) } }));
-vi.mock('../../app/SessionGate', () => ({ useAccountProfile: () => ({ id:'user-1' }) }));
+vi.mock('../../app/SessionGate', () => ({ useOptionalAccountProfile: () => ({ id:'user-1' }) }));
 
 afterEach(() => { vi.unstubAllGlobals(); });
 

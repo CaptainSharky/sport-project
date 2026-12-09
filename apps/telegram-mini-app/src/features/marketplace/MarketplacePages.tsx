@@ -3,7 +3,7 @@ import { Alert, Box, Button, Card, CardContent, CircularProgress, MenuItem, Stac
 import { Link as RouterLink, useNavigate, useParams } from 'react-router-dom';
 import { WorkoutShell } from '../../shared/ui/WorkoutShell';
 import { getTelegramAdapter } from '../../shared/telegram/telegramAdapter';
-import { useAccountProfile } from '../../app/SessionGate';
+import { useOptionalAccountProfile } from '../../app/SessionGate';
 import { marketplace, type Course, type CourseDetail, type CoursePage, type Creator, type Order } from './api';
 
 export const categories: Record<string, string> = { strength: 'Сила', cardio: 'Кардио', mobility: 'Мобильность', recovery: 'Восстановление' };
@@ -34,11 +34,11 @@ export function MarketplacePage({ library = false }: { library?: boolean }) {
   return <MarketShell><Typography variant="h6">{library ? 'Мои покупки' : 'Курсы для твоих целей'}</Typography>{!library && <><TextField label="Поиск курсов" value={query} slotProps={{ htmlInput: { maxLength: 120 } }} onChange={e => setQuery(e.target.value)} fullWidth /><Stack direction="row" spacing={1}><TextField select label="Категория" value={category} fullWidth onChange={e => { setOffset(0); setCategory(e.target.value); }}><MenuItem value="">Все</MenuItem>{Object.entries(categories).map(([v, label]) => <MenuItem key={v} value={v}>{label}</MenuItem>)}</TextField><TextField select label="Уровень" value={level} fullWidth onChange={e => { setOffset(0); setLevel(e.target.value); }}><MenuItem value="">Любой</MenuItem>{Object.entries(levels).map(([v, label]) => <MenuItem key={v} value={v}>{label}</MenuItem>)}</TextField></Stack></>}<Notice error={error}/>{loading && <CircularProgress size={26} />}{page?.items.map(c => <CourseCard key={c.id} course={c}/>)}{!loading && !error && page?.items.length === 0 && <><Typography>{library ? 'Пока нет покупок' : 'Курсы не найдены'}</Typography><Button onClick={() => { setQuery(''); setCategory(''); setLevel(''); }} component={library ? RouterLink : 'button'} {...(library ? { to: '/marketplace' } : {})}>В каталог</Button></>}{page?.hasMore && <Button disabled={loading} onClick={() => setOffset(page.offset + page.limit)}>Показать ещё</Button>}</MarketShell>;
 }
 export function CoursePage() {
-  const { id = '' } = useParams(); const profile = useAccountProfile();
+  const { id = '' } = useParams(); const profile = useOptionalAccountProfile();
   const [data, setData] = useState<CourseDetail | null>(null); const [author, setAuthor] = useState<Creator | null>(null); const [error, setError] = useState('');
   useEffect(() => { let active = true; setData(null); setError(''); marketplace.detail(id).then(d => { if (active) { setData(d); marketplace.publicCreator(d.course.authorId).then(c => { if (active) setAuthor(c); }).catch(() => {}); } }).catch(e => { if (active) setError(errorText(e)); }); return () => { active = false; }; }, [id]);
   if (!data) return <MarketShell><Notice error={error}/>{!error && <CircularProgress size={26}/>}</MarketShell>;
-  const { course, lessons, isPurchased } = data; const isAuthor = course.authorId === profile.id;
+  const { course, lessons, isPurchased } = data; const isAuthor = course.authorId === profile?.id;
   return <MarketShell><CourseCard course={course}/><Typography color="text.secondary">Автор: {author?.displayName || 'Автор курса'}</Typography><Typography sx={{ whiteSpace: 'pre-wrap' }}>{course.description}</Typography><Typography variant="h6">Уроки</Typography>{[...lessons].sort((a,b) => a.position-b.position).map(lesson => <Card key={lesson.id} variant="outlined"><CardContent><Typography>{lesson.position}. {lesson.title}</Typography><Typography color="text.secondary">{lesson.isPreview ? 'Бесплатное превью' : lesson.canWatch ? 'Доступен' : 'Доступен после покупки'}{lesson.durationSeconds ? ` · ${Math.ceil(lesson.durationSeconds / 60)} мин` : ''}</Typography>{lesson.canWatch && <Button component={RouterLink} to={`/marketplace/watch/${lesson.id}?course=${course.id}`}>Смотреть</Button>}</CardContent></Card>)}{isAuthor ? <Button component={RouterLink} to={`/marketplace/studio/courses/${id}`}>Мой курс</Button> : !isPurchased && course.priceXtr > 0 ? <Button variant="contained" component={RouterLink} to={`/marketplace/checkout/${id}`}>Купить за {price(course.priceXtr)}</Button> : <Typography>{isPurchased ? 'Курс приобретён' : 'Смотри доступные уроки бесплатно'}</Typography>}</MarketShell>;
 }
 export function WatchPage() {
