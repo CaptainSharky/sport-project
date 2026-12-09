@@ -23,6 +23,8 @@ import { WorkoutRoute } from '../features/workout/model/WorkoutContext';
 import { TestWorkoutPage } from '../features/workout/view/TestWorkoutPage';
 import { ExerciseRpePage } from '../features/workout/view/ExerciseRpePage';
 import { SessionGate } from './SessionGate';
+import { MarketplacePage, CoursePage, WatchPage, CheckoutPage } from '../features/marketplace/MarketplacePages';
+import { StudioPage, CourseEditorPage } from '../features/marketplace/StudioPages';
 
 function WelcomeRoute({ resume = false }: { resume?: boolean }) {
   const navigate = useNavigate();
@@ -54,6 +56,13 @@ export function AppRouter() {
             <Route path="/home" element={<HomePage />} />
             <Route path="/program" element={<ProgramPage />} />
             <Route path="/profile" element={<ProfilePage />} />
+            <Route path="/marketplace" element={<MarketplacePage />} />
+            <Route path="/marketplace/library" element={<MarketplacePage library />} />
+            <Route path="/marketplace/courses/:id" element={<CoursePage />} />
+            <Route path="/marketplace/watch/:lessonId" element={<WatchPage />} />
+            <Route path="/marketplace/checkout/:id" element={<CheckoutPage />} />
+            <Route path="/marketplace/studio" element={<StudioPage />} />
+            <Route path="/marketplace/studio/courses/:id" element={<CourseEditorPage />} />
             <Route path="/profile/strength" element={<StrengthSettingsPage />} />
             <Route path="/profile/rounding" element={<RoundingSettingsPage />} />
             <Route path="/profile/history" element={<WorkoutHistoryPage />} />
